@@ -1970,7 +1970,7 @@ ex.innerHTML = avatarHTML(user(), '');
     });
     zenAvatar = ex;
     document.body.appendChild(ex);
-    snapToCorner(prefsFor().zenAvatarPos || 'br', false);
+    snapToCorner(prefsFor().zenAvatarPos || 'bl', false);
   }
 
   function snapToCorner(corner, animate){
@@ -1979,7 +1979,7 @@ ex.innerHTML = avatarHTML(user(), '');
     /* Плавающий аватар в полноэкранном режиме всегда стоит в одном из
        четырёх углов экрана. Позиция «низ по центру» (bc) больше не
        используется: визуально это и было «аватар посередине». */
-    const c = (corner === 'tl' || corner === 'tr' || corner === 'bl' || corner === 'br') ? corner : 'br';
+    const c = (corner === 'tl' || corner === 'tr' || corner === 'bl' || corner === 'br') ? corner : 'bl';
     const left = (c === 'tl' || c === 'bl') ? gap : window.innerWidth - aw - gap;
     const top = (c === 'tl' || c === 'tr') ? gap : window.innerHeight - aw - gap;
     zenAvatar.style.left = left + 'px';
