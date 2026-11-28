@@ -5853,6 +5853,37 @@ const cm = root.querySelector('.chat-main');
               } }] : [])
             ], {});
           };
+          /* Шапка отражает то закреплённое, к которому прокрутили: берём
+             ближайшее закреплённое выше видимой области. */
+          window.__paintPinned = ()=>{
+            const b = box; if (!b || !pinnedList.length) return;
+            const bodyEl = document.querySelector('#chat-pinned .pinned-msg-bar__body');
+            if (!bodyEl) return;
+            const top = b.scrollTop + 48;
+            let best = null;
+            pinnedList.forEach(mm => {
+              const el = b.querySelector('.msg[data-msg="' + mm.id + '"]');
+              if (!el) return;
+              const y = el.offsetTop;
+              if (y <= top && (!best || y > best.y)) best = { mm, y };
+            });
+            if (!best){
+              pinnedList.forEach(mm => {
+                const el = b.querySelector('.msg[data-msg="' + mm.id + '"]');
+                if (!el) return;
+                const y = el.offsetTop;
+                if (!best || y < best.y) best = { mm, y };
+              });
+            }
+            const active = best ? best.mm : pinnedList[0];
+            const pa = userById(active.user_id);
+            bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span>`;
+          };
+          if (box && !box.dataset.pinBound){
+            box.dataset.pinBound = '1';
+            box.addEventListener('scroll', ()=>{ try { window.__paintPinned && window.__paintPinned(); } catch(e){} }, { passive:true });
+          }
+          try { window.__paintPinned(); } catch(e){}
         } else {
           pbar.hidden = true; pbar.innerHTML = '';
         }
