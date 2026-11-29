@@ -202,6 +202,15 @@ const APP = (() => {
     return u2.prefs;
   }
 
+  /* Фон-дудлы — часть оформления профиля: у каждого пользователя свой. */
+  const appBgCur = () => {
+    try {
+      const pf = prefsFor();
+      if (pf && (pf.appBg === 'doodle' || pf.appBg === 'none')) return pf.appBg;
+    } catch(e){}
+    return (S.settings && S.settings.appBg) || 'doodle';
+  };
+
   function unreadTotal(){
     const u = user(); if (!u) return 0;
     let n = noDemo(S.notifs).filter(x=>!x.owner_id || (u && x.owner_id===u.id)).filter(x=>!(x.read||{})[u.id]).length;
@@ -2414,7 +2423,7 @@ ex.innerHTML = avatarHTML(user(), '');
           <div class="field"><label>Фон приложения</label>
             <div class="seg" id="ob-appbg" style="flex-wrap:wrap">
               ${[['doodle','Дудлы'],['none','Без фона']]
-                .map(([v,label])=>`<button data-bg="${v}" class="${(S.settings.appBg!=='none'?'doodle':'none')===v?'on':''}">${label}</button>`).join('')}
+                .map(([v,label])=>`<button data-bg="${v}" class="${(appBgCur()==='doodle'?'doodle':'none')===v?'on':''}">${label}</button>`).join('')}
             </div>
             <div class="tiny faint" style="margin-top:6px">Мягкий рукописный узор за интерфейсом — можно сменить позже в настройках.</div>
           </div>
@@ -2472,7 +2481,7 @@ ex.innerHTML = avatarHTML(user(), '');
         });
         m2.querySelectorAll('#ob-appbg [data-bg]').forEach(btn=>btn.onclick=()=>{
           const v = btn.dataset.bg;
-          S.settings.appBg = v;
+          prefsFor().appBg = v; try { saveState(); } catch(e){}
           S.settings.appBgDoodles = (v === 'doodle');
           applyAppBg();
           m2.querySelectorAll('#ob-appbg [data-bg]').forEach(b=>b.classList.toggle('on', b.dataset.bg===v));
@@ -9694,7 +9703,7 @@ const cm = root.querySelector('.chat-main');
         <p class="small muted" style="margin-bottom:10px">Мягкий рукописный дудл-фон за интерфейсом.</p>
         <div class="seg" id="lk-appbg" style="flex-wrap:wrap">
           ${[['none','Без фона'],['doodle','Дудлы']]
-            .map(([v,label])=>`<button data-bg="${v}" class="${(S.settings.appBg!=='none'?'doodle':'none')===v?'on':''}">${label}</button>`).join('')}
+            .map(([v,label])=>`<button data-bg="${v}" class="${(appBgCur()==='doodle'?'doodle':'none')===v?'on':''}">${label}</button>`).join('')}
         </div>
         <div class="row row--between" style="margin-top:14px"><span><b style="font-size:14px">Отключить анимации</b><br><span class="muted" style="font-size:13px">Убирает плавные переходы и переливы.</span></span>
           <label class="switch"><input type="checkbox" id="lk-noanim" ${S.settings.noAnim?'checked':''}><span class="tr"></span></label></div>
@@ -11277,7 +11286,7 @@ const cm = root.querySelector('.chat-main');
         const appBgSel = el.querySelector('#lk-appbg');
         if (appBgSel) appBgSel.querySelectorAll('[data-bg]').forEach(btn=>btn.onclick = ()=>{
           const v = btn.dataset.bg;
-          S.settings.appBg = v;
+          prefsFor().appBg = v; try { saveState(); } catch(e){}
           S.settings.appBgDoodles = (v === 'doodle');
           logAudit(`Фон приложения: ${({none:'без фона', doodle:'дудлы'})[v]||v}`, 'Настройки');
           saveState(); applyAppBg();
@@ -12323,7 +12332,7 @@ function initPWA(){
     document.body.style.backgroundBlendMode = '';
     document.body.style.backgroundColor = '';
     document.body.classList.add('app-bg--none');
-    const cur = (S.settings && S.settings.appBg !== 'none') ? 'doodle' : 'none';
+    const cur = appBgCur() === 'doodle' ? 'doodle' : 'none';
     const layer = document.getElementById('bg-doodles');
     if (cur === 'none'){
       const gone = layer && layer.querySelector('.dd--full');
