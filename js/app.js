@@ -5807,6 +5807,12 @@ const cm = root.querySelector('.chat-main');
          списке. Закрепления с истёкшим сроком снимаем на лету. */
       const nowPin = Date.now();
       msgs.forEach(mm => { if (mm.pinned && mm.pinned_until && mm.pinned_until <= nowPin){ mm.pinned = false; mm.pinned_until = null; } });
+      /* Дата закреплённого сообщения: короткий формат под текстом. */
+      const pinDate = ts => {
+        const d = new Date(Number(ts) || Date.now());
+        return d.toLocaleDateString('ru-RU', { day:'2-digit', month:'short' }) + ', ' +
+          d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+      };
       const pinnedList = msgs.filter(mm => mm.pinned)
         .sort((a,b) => (b.pinned_at || b.created_at) - (a.pinned_at || a.created_at));
       const pinnedMsg = pinnedList[0] || null;
@@ -5816,7 +5822,7 @@ const cm = root.querySelector('.chat-main');
           const pa = userById(pinnedMsg.user_id);
           pbar.hidden = false;
           pbar.innerHTML = `<span class="pinned-msg-bar__ico">${icon('pin','ico-sm')}</span>
-            <span class="pinned-msg-bar__body"><b>${esc(pa?pa.full_name:'')}</b><span>${esc((pinnedMsg.text||'').slice(0,80))}</span></span>
+            <span class="pinned-msg-bar__body"><b>${esc(pa?pa.full_name:'')}</b><span>${esc((pinnedMsg.text||'').slice(0,80))}</span><span class="pinned-msg-bar__date">${esc(pinDate(pinnedMsg.created_at))}</span></span>
             ${pinnedList.length > 1 ? `<span class="pinned-msg-bar__cnt">${pinnedList.length}</span>` : ''}
             <button class="iconbtn" id="chat-pinned-x" aria-label="Открепить">${icon('x','ico-sm')}</button>`;
           if (window.__pinnedShownId !== pinnedMsg.id){
@@ -5893,7 +5899,7 @@ const cm = root.querySelector('.chat-main');
             }
             const active = best ? best.mm : pinnedList[0];
             const pa = userById(active.user_id);
-            bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span>`;
+            bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span><span class="pinned-msg-bar__date">${esc(pinDate(active.created_at))}</span>`;
           };
           if (box){
             /* Перевешиваем обработчик на актуальный контейнер: после
