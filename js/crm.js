@@ -5871,7 +5871,7 @@ const wrap = root.querySelector('.pl-wrap');
             </div>
             <div class="tiny faint" id="cx-lang-note" style="margin-top:4px"></div>
             <label class="check small" style="margin-top:8px" id="cx-multi-label"><input type="checkbox" id="cx-multi"><span class="box"><svg><use href="#i-check-c"/></svg></span><span>Мультиперевод — несколько языков перевода</span></label>
-            <div id="cx-multi-box" hidden style="margin-top:6px">
+            <div id="cx-multi-box" aria-hidden="true">
               <div class="field"><label>Дополнительные языки перевода</label>
                 <div class="calc-combo">
                   <input class="input" id="cx-lang-targets-q" placeholder="Начните вводить язык…" autocomplete="off" spellcheck="false">
@@ -6213,12 +6213,16 @@ const wrap = root.querySelector('.pl-wrap');
             list.classList.toggle('calc-combo__list--up', up);
             list.style.maxHeight = Math.max(isLang ? 260 : 120, Math.min(isLang ? 720 : 260, up ? above : below)) + 'px';
           };
+          const isSelected = it => {
+            const o = [...select.options].find(x => x.value === it.value);
+            return !!(o && o.selected);
+          };
           const paint = (q='') => {
             const needle = norm(q);
             items = getItems().filter(it => !needle || norm(it.label).includes(needle)).slice(0, 60);
             active = items.length ? 0 : -1;
             list.innerHTML = items.length
-              ? items.map((it, i) => `<button type="button" class="calc-combo__item${i===active?' on':''}" data-ci="${i}">${esc(it.label)}</button>`).join('')
+              ? items.map((it, i) => `<button type="button" class="calc-combo__item${i===active?' on':''}${multi && isSelected(it) ? ' is-sel' : ''}" data-ci="${i}">${esc(it.label)}</button>`).join('')
               : '<div class="calc-combo__empty">Ничего не найдено</div>';
             placeList();
             list.classList.toggle('is-on', !!items.length);
@@ -6228,13 +6232,17 @@ const wrap = root.querySelector('.pl-wrap');
             const it = items[idx];
             if (!it) return;
             if (multi){
+              /* Мультисписок: повторный клик снимает выбор, плашка не
+                 закрывается — так удобно отметить несколько языков подряд. */
               const opt = [...select.options].find(o => o.value === it.value);
-              if (opt) opt.selected = true;
+              if (opt) opt.selected = !opt.selected;
               input.value = '';
-            } else {
-              select.value = it.value;
-              input.value = it.label;
+              paint('');
+              onPick && onPick(it);
+              return;
             }
+            select.value = it.value;
+            input.value = it.label;
             close();
             onPick && onPick(it);
           };
@@ -6290,7 +6298,10 @@ const wrap = root.querySelector('.pl-wrap');
         /* Мультиперевод: галочка обязана раскрывать выбор нескольких языков. */
         {
           const mc = g2('#cx-multi'), mb = g2('#cx-multi-box');
-          if (mc && mb) mc.addEventListener('change', ()=>{ mb.hidden = !mc.checked; });
+          if (mc && mb) mc.addEventListener('change', ()=>{
+            mb.classList.toggle('is-open', mc.checked);
+            mb.setAttribute('aria-hidden', mc.checked ? 'false' : 'true');
+          });
         }
         paintLangVisibility(initNiche);
         /* Мультиперевод: вторая цель и более. */
@@ -6299,7 +6310,10 @@ const wrap = root.querySelector('.pl-wrap');
           const multiBox = g2('#cx-multi-box');
           const targetsSel = g2('#cx-lang-targets');
           if (multiCb) multiCb.onchange = ()=>{
-            if (multiBox) multiBox.hidden = !multiCb.checked;
+            if (multiBox){
+              multiBox.classList.toggle('is-open', multiCb.checked);
+              multiBox.setAttribute('aria-hidden', multiCb.checked ? 'false' : 'true');
+            }
             paintLang(); upd(true); setTimeout(paintNormDeadline, 0);
           };
           if (targetsSel) targetsSel.onchange = ()=>{
@@ -6425,7 +6439,7 @@ const wrap = root.querySelector('.pl-wrap');
             });
           out.forEach(o => {
             if (o.pct) o.price = 0;
-            else if (o.extraPrice != null) o.price = o.unitPrice + Math.max(0, o.qty - 1) * o.extraPrice;
+            else if (o.extraPrice != null) o.price = o.unitPrice + o.qty * o.extraPrice;
             else o.price = o.unitPrice * (o.multi ? o.qty : 1);
           });
           const svcs = [...mask.querySelectorAll('[data-sv]:checked')].map(i => {
@@ -6447,7 +6461,9 @@ const wrap = root.querySelector('.pl-wrap');
               const many = isMany(calcExtrasFor(x.nid).find(y => y && y.id === x.name));
             if (!many) return `${x.unitPrice}`;
             if (x.extraPrice != null){
-              const extra = Math.max(0, x.qty - 1);
+              /* Счётчик — это число ДОПОЛНИТЕЛЬНЫХ копий: 3 копии у
+                 распечатки 99 ₽ с доплатой 49 ₽ дают «99 + 3 × 49». */
+              const extra = Math.max(0, x.qty);
               return extra ? `${x.unitPrice} + ${extra} × ${x.extraPrice}` : `${x.unitPrice}`;
             }
             const epFallback = (() => {
@@ -6456,7 +6472,7 @@ const wrap = root.querySelector('.pl-wrap');
               return d && d.extraPrice != null ? +d.extraPrice : null;
             })();
             if (epFallback != null){
-              const extra = Math.max(0, x.qty - 1);
+              const extra = Math.max(0, x.qty);
               return extra ? `${x.unitPrice} + ${extra} × ${epFallback}` : `${x.unitPrice}`;
             }
             return x.qty > 1 ? `${x.qty} × ${x.unitPrice}` : `${x.unitPrice}`;
