@@ -4175,6 +4175,10 @@ const wrap = root.querySelector('.pl-wrap');
         (isNew ? '<div class="field"><label>Пароль</label><input class="input" id="pf-pw" value="client123"></div>' : '') +
         '<div class="field"><label>О себе</label><textarea class="input" id="pf-about" rows="2">'+esc(p.about||'')+'</textarea></div>' +
         (role==='executor' ? '<div class="field"><label>Менеджер</label><select class="input" id="pf-manager">'+manOpts+'</select></div>' : '') +
+        (role==='executor' ? (()=>{ const cp = (S.settings && S.settings.qualPay) || {}; const curQ = (p.ext && p.ext.qual) || 3;
+          return '<div class="field"><label>Квалификация</label><select class="input" id="pf-qual">' +
+            [1,2,3].map(n => '<option value="'+n+'" '+(curQ===n?'selected':'')+'>'+n+' уровень ×'+((cp[n]!=null?cp[n]:({1:0.8,2:0.9,3:1})[n]))+'</option>').join('') +
+            '</select><div class="small faint">Ниже 3 — пониженная оплата и обязательная вычитка после сдачи</div></div>'; })() : '') +
         (role==='client' ? '<div class="row row--between" style="padding:10px 12px;background:var(--panel-2);border-radius:12px"><label class="check" style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" id="pf-thinking" '+((p.ext&&p.ext.thinking)?'checked':'')+'><span class="box"><svg><use href="#i-check-c"/></svg></span><span class="small"><b>Клиент «думает»</b><br><span class="faint">Напоминать менеджеру и удалить данные по сроку</span></span></label></div>' +
           '<div class="cols-2 grid" style="gap:12px">' +
             '<div class="field"><label>Удалить данные</label><input class="input" type="date" id="pf-del-at" value="'+(p.ext&&p.ext.thinking&&p.ext.thinking.deleteAt?new Date(p.ext.thinking.deleteAt).toISOString().slice(0,10):'')+'"></div>' +
@@ -4188,6 +4192,10 @@ const wrap = root.querySelector('.pl-wrap');
           const name = mask.querySelector('#pf-name').value.trim();
           if (!name){ toast('Введите имя','warn'); return; }
           p.full_name = name; p.email = mask.querySelector('#pf-email').value.trim(); p.phone = mask.querySelector('#pf-phone').value.trim(); p.about = mask.querySelector('#pf-about').value.trim();
+          {
+            const qSel = mask.querySelector('#pf-qual');
+            if (qSel){ p.ext = p.ext || {}; p.ext.qual = Math.max(1, Math.min(3, +qSel.value || 3)); }
+          }
           if (isNew){
             const rawPw = mask.querySelector('#pf-pw').value || 'client123';
             p.username = 'user_'+uid().slice(0,5);
