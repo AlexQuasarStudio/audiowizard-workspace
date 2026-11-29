@@ -489,8 +489,17 @@ function showDropdown(anchor, items, opts={}){
     /* Пункт со вложенным списком раскрывается на месте, без второй плашки. */
     if (it && it.children){
       const op = dd.querySelector('.dd__sub[data-sub="' + b.dataset.i + '"]');
-      if (op){ op.remove(); b.classList.remove('is-open'); return; }
-      dd.querySelectorAll('.dd__sub').forEach(x => x.remove());
+      if (op){
+        /* Обратная анимация: сворачиваем так же плавно, как раскрываем. */
+        b.classList.remove('is-open');
+        op.classList.add('dd__sub--out');
+        setTimeout(()=>{ try { op.remove(); } catch(e){} }, 150);
+        return;
+      }
+      dd.querySelectorAll('.dd__sub').forEach(x => {
+        x.classList.add('dd__sub--out');
+        setTimeout(()=>{ try { x.remove(); } catch(e){} }, 150);
+      });
       dd.querySelectorAll('.dd__item.is-open').forEach(x => x.classList.remove('is-open'));
       const box = document.createElement('div');
       box.className = 'dd__sub';
