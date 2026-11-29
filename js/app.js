@@ -5634,7 +5634,11 @@ ex.innerHTML = avatarHTML(user(), '');
           ? `<img class="msg__img" src="${esc(m.file.dataUrl||'')}" alt="${esc(m.file.name||'изображение')}" loading="lazy">`
           : m.type === 'voice'
             ? voiceHtml(m)
-            : `<a class="msg__file" href="${esc(m.file.dataUrl||'')}" download="${esc(m.file.name||'файл')}">${icon('clip','ico-sm')}<span>${esc(m.file.name||'файл')}</span></a>`) : '';
+            : m.type === 'video'
+              ? `<video class="msg__video" src="${esc(m.file.dataUrl||'')}" controls preload="metadata" playsinline></video>`
+              : m.type === 'audio'
+                ? `<audio class="msg__audio" src="${esc(m.file.dataUrl||'')}" controls preload="metadata"></audio>`
+                : `<a class="msg__file" href="${esc(m.file.dataUrl||'')}" download="${esc(m.file.name||'файл')}">${icon('clip','ico-sm')}<span>${esc(m.file.name||'файл')}</span></a>`) : '';
         /* Время с галочками, счётчиком ответов и пометкой «изменено».
            Без реакций и вложений его можно пустить прямо в строку с текстом
            (float справа): короткое сообщение остаётся одной строкой, длинное
@@ -5746,7 +5750,7 @@ const cm = root.querySelector('.chat-main');
         ${editPrev}
         ${selPrev}
         <div class="chat-input">
-          <input type="file" id="chat-file" hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
+          <input type="file" id="chat-file" hidden accept="image/*,video/*,audio/*,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
           <button class="iconbtn" id="btn-attach" title="Прикрепить файл">${icon('clip')}</button>
           <textarea id="chat-t" rows="1" placeholder="Сообщение…">${editSrc?esc(editSrc.text||''):''}</textarea>
           <div class="chat-emoji-hints" id="chat-emoji-hints" aria-hidden="true"></div>
@@ -6286,19 +6290,71 @@ const cm = root.querySelector('.chat-main');
         }});
       };
       window.__inviteToChat = inviteToChat;
+      /* Сжатие фото: в localStorage немного места, поэтому крупные снимки
+         ужимаем до 1600 px по длинной стороне и JPEG 0.82. Прозрачные PNG
+         и анимации (gif) не трогаем — иначе пропадёт прозрачность и кадры. */
+      const shrinkImage = (file) => new Promise(resolve => {
+        if (!/^image\//.test(file.type) || /gif|svg/.test(file.type)){ resolve(file); return; }
+        const keepPng = /png/.test(file.type);
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+            if (k === 1 && file.size <= 700 * 1024){ URL.revokeObjectURL(url); resolve(file); return; }
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(img.width * k));
+            cv.height = Math.max(1, Math.round(img.height * k));
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            /* Прозрачность проверяем на уменьшенной копии: если её нет, PNG
+               кодируем в JPEG — иначе шумный снимок не влезает в лимит. */
+            let alpha = false;
+            if (keepPng){
+              try {
+                const sc = document.createElement('canvas');
+                sc.width = 64; sc.height = 64;
+                const g2 = sc.getContext('2d');
+                g2.drawImage(cv, 0, 0, 64, 64);
+                const px = g2.getImageData(0, 0, 64, 64).data;
+                for (let i = 3; i < px.length; i += 4){ if (px[i] < 250){ alpha = true; break; } }
+              } catch(e){ alpha = true; }
+            }
+            const asPng = keepPng && alpha;
+            const enc = (blob) => {
+              URL.revokeObjectURL(url);
+              if (!blob || blob.size >= file.size){ resolve(file); return; }
+              const base = file.name.replace(/\.[a-z0-9]+$/i, '');
+              resolve(new File([blob], asPng ? file.name : base + '.jpg', { type: asPng ? 'image/png' : 'image/jpeg' }));
+            };
+            cv.toBlob(b => {
+              /* даже непрозрачный PNG бывает тяжёлым — тогда добиваем в JPEG */
+              if (b && b.size > 3.2 * 1024 * 1024 && asPng){ cv.toBlob(enc, 'image/jpeg', 0.82); return; }
+              enc(b);
+            }, asPng ? 'image/png' : 'image/jpeg', 0.82);
+          } catch(e) { URL.revokeObjectURL(url); resolve(file); }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
       const sendAttachment = (file)=>{
         if (!file) return;
-        if (file.size > 1.6 * 1024 * 1024){ toast('Файл больше 1,6 МБ — не поместится в локальное хранилище', 'warn'); return; }
-        const isImg = /^image\//.test(file.type);
-        const rd = new FileReader();
-        rd.onload = ()=>{
-          S.messages.push({ id:uid(), chat_id:c.id, user_id:u.id, text:isImg ? 'Фото' : 'Файл: ' + file.name,
-            type:isImg ? 'image' : 'file', file:{ name:file.name, type:file.type, dataUrl:rd.result },
-            created_at:Date.now(), reactions:{} });
-          saveState(); renderChat();
-          toast(isImg ? 'Фото отправлено' : 'Файл отправлен', 'ok');
-        };
-        rd.readAsDataURL(file);
+        const kind = /^image\//.test(file.type) ? 'image' : /^video\//.test(file.type) ? 'video' : /^audio\//.test(file.type) ? 'audio' : 'file';
+        /* Фото сначала сжимаем, потом проверяем объём: крупный снимок уедет
+           ужатым, а не будет отвергнут. Видео и звук (и всё несжимаемое)
+           проверяем на потолок 3,5 МБ — предел localStorage после base64. */
+        shrinkImage(file).then(payload => {
+          if (payload.size > 3.5 * 1024 * 1024){ toast(kind === 'image' ? 'Фото слишком большое даже после сжатия' : 'Файл больше 3,5 МБ — локальное хранилище не вместит его', 'warn'); return; }
+          const rd = new FileReader();
+          rd.onload = ()=>{
+            const label = kind === 'image' ? 'Фото' : kind === 'video' ? 'Видео' : kind === 'audio' ? 'Аудио' : 'Файл: ' + payload.name;
+            S.messages.push({ id:uid(), chat_id:c.id, user_id:u.id, text:label,
+              type:kind, file:{ name:payload.name, type:payload.type, dataUrl:rd.result },
+              created_at:Date.now(), reactions:{} });
+            saveState(); renderChat();
+            toast(kind === 'image' ? 'Фото отправлено' : kind === 'video' ? 'Видео отправлено' : kind === 'audio' ? 'Аудио отправлено' : 'Файл отправлен', 'ok');
+          };
+          rd.readAsDataURL(payload);
+        });
       };
       if (fileInp){
         const at = $('#btn-attach', root);
