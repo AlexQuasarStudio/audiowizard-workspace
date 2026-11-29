@@ -9741,6 +9741,14 @@ const cm = root.querySelector('.chat-main');
         <div class="cols-2 grid" style="gap:13px">
           <div class="field"><label>Потолок гонорара менеджера, % от суммы</label><input class="input" id="fee-manager" type="number" min="0" max="100" value="${(S.settings.feeCeilings||{}).manager ?? 25}"></div>
           <div class="field"><label>Потолок гонорара топ-менеджера, % от суммы</label><input class="input" id="fee-top" type="number" min="0" max="100" value="${(S.settings.feeCeilings||{}).top_manager ?? 25}"></div>
+          <div class="field"><label>Оплата по квалификации: 1 / 2 / 3 уровень</label>
+            <div class="row" style="gap:6px">
+              <input class="input" id="qual-1" type="number" min="0.1" max="2" step="0.05" value="${(S.settings.qualPay||{})['1'] ?? 0.8}">
+              <input class="input" id="qual-2" type="number" min="0.1" max="2" step="0.05" value="${(S.settings.qualPay||{})['2'] ?? 0.9}">
+              <input class="input" id="qual-3" type="number" min="0.1" max="2" step="0.05" value="${(S.settings.qualPay||{})['3'] ?? 1}">
+            </div>
+            <div class="small faint">Множитель к оплате исполнителя; ниже 3 — ещё и обязательная вычитка.</div>
+          </div>
         </div>
         <button class="btn btn--primary btn--sm" id="fee-save" style="margin-top:10px">Сохранить потолки</button>
       </div><div class="card card-pad" style="margin-bottom:12px"><h3>Сроки</h3>
@@ -10622,6 +10630,11 @@ const cm = root.querySelector('.chat-main');
         const m = Math.max(0, Math.min(100, +el.querySelector('#fee-manager').value || 0));
         const t = Math.max(0, Math.min(100, +el.querySelector('#fee-top').value || 0));
         S.settings.feeCeilings = { manager:m, top_manager:t };
+        {
+          const qv = n => { const inp = el.querySelector('#qual-' + n); const v = inp ? +inp.value : NaN;
+            return Number.isFinite(v) && v > 0 ? Math.min(2, Math.max(0.1, v)) : [0.8, 0.9, 1][n - 1]; };
+          S.settings.qualPay = { 1: qv(1), 2: qv(2), 3: qv(3) };
+        }
         saveState();
         logAudit('Потолки гонораров: менеджер ' + m + '%, топ-менеджер ' + t + '%', 'Настройки');
         toast('Потолки гонораров сохранены', 'ok');
