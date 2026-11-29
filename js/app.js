@@ -9043,6 +9043,10 @@ const cm = root.querySelector('.chat-main');
   }
   function bindPayouts(el){
     const p = Finance.payoutCfg();
+    /* Имя провайдера нужно и обработчикам (текст подтверждения ручной
+       выплаты), а не только разметке — раньше оно было только в payoutsHTML
+       и кнопка «Выплатить сейчас» падала с provName is not defined. */
+    const provName = payoutProvider().name || 'Smartcat';
     const topupAmount = el.querySelector('#sc-topup-amount');
     const topupInfo = el.querySelector('#sc-topup-info');
     const topupBtn = el.querySelector('#sc-topup');
