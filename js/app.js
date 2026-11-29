@@ -5868,19 +5868,23 @@ const cm = root.querySelector('.chat-main');
             const b = box; if (!b || !pinnedList.length) return;
             const bodyEl = document.querySelector('#chat-pinned .pinned-msg-bar__body');
             if (!bodyEl) return;
-            const top = b.scrollTop + 48;
+            /* Активное закреплённое — последнее, до которого долистали
+               (верхняя граница не важна, важно, что оно уже в кадре). */
+            const bTop = b.getBoundingClientRect().top;
+            const yOf = el => el.getBoundingClientRect().top - bTop + b.scrollTop;
+            const edge = b.scrollTop + b.clientHeight - 24;
             let best = null;
             pinnedList.forEach(mm => {
               const el = b.querySelector('.msg[data-msg="' + mm.id + '"]');
               if (!el) return;
-              const y = el.offsetTop;
-              if (y <= top && (!best || y > best.y)) best = { mm, y };
+              const y = yOf(el);
+              if (y <= edge && (!best || y > best.y)) best = { mm, y };
             });
             if (!best){
               pinnedList.forEach(mm => {
                 const el = b.querySelector('.msg[data-msg="' + mm.id + '"]');
                 if (!el) return;
-                const y = el.offsetTop;
+                const y = yOf(el);
                 if (!best || y < best.y) best = { mm, y };
               });
             }
@@ -5888,9 +5892,12 @@ const cm = root.querySelector('.chat-main');
             const pa = userById(active.user_id);
             bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span>`;
           };
-          if (box && !box.dataset.pinBound){
-            box.dataset.pinBound = '1';
-            box.addEventListener('scroll', ()=>{ try { window.__paintPinned && window.__paintPinned(); } catch(e){} }, { passive:true });
+          if (box){
+            /* Перевешиваем обработчик на актуальный контейнер: после
+               перерисовки прежний узел уже не тот, что скроллится. */
+            if (box.__pinHandler) box.removeEventListener('scroll', box.__pinHandler);
+            box.__pinHandler = ()=>{ try { window.__paintPinned && window.__paintPinned(); } catch(e){} };
+            box.addEventListener('scroll', box.__pinHandler, { passive:true });
           }
           try { window.__paintPinned(); } catch(e){}
         } else {
