@@ -6171,7 +6171,10 @@ const cm = root.querySelector('.chat-main');
                   </div>`}</div>`;
           if (tab==='emoji'){
             dd.querySelectorAll('[data-em]').forEach(b=>b.onclick = ()=>{
-              const t = $('#chat-t', root); t.value += b.dataset.em; growChatInput(t); t.focus(); closeEmoji();
+              const t = $('#chat-t', root); t.value += b.dataset.em; growChatInput(t); t.focus();
+              /* Плашку не закрываем: смайлов подряд обычно нужно несколько.
+                 Раньше каждый выбор закрывал панель, и её приходилось звать заново. */
+              positionDD();
             });
           } else if (tab==='poll'){
             const optsBox = dd.querySelector('#pq-opts');
@@ -6214,7 +6217,12 @@ const cm = root.querySelector('.chat-main');
         const positionDD = () => {
           const r = anchorBtn.getBoundingClientRect();
           const ddW = dd.offsetWidth, ddH = dd.offsetHeight;
-          const x = Math.max(10, Math.min(r.left, window.innerWidth - ddW - 10));
+          /* На телефоне панель шире кнопки смайликов и при привязке к ней
+             упиралась в правый край: выравниваем по левому краю поля ввода,
+             чтобы плашка вставала левее и не давала горизонтальный скролл. */
+          const composer = isNarrowUI() ? root.querySelector('.chat-input') : null;
+          const anchorLeft = composer ? Math.max(10, composer.getBoundingClientRect().left) : r.left;
+          const x = Math.max(10, Math.min(anchorLeft, window.innerWidth - ddW - 10));
           let y = (r.bottom + 6 + ddH > window.innerHeight) ? (r.top - ddH - 6) : (r.bottom + 6);
           y = Math.max(10, Math.min(y, Math.max(10, window.innerHeight - ddH - 10)));
           dd.style.left = x + 'px';
@@ -8987,7 +8995,7 @@ const cm = root.querySelector('.chat-main');
       <p class="small faint">По умолчанию — 1-го и 15-го числа в 15:00 МСК. В выплату попадают <b>все выполненные заказы с неоплаченными долями</b> — в том числе завершённые вне текущего периода. Любой заказ можно убрать из выплаты вручную и вернуть обратно.</p>
       <div class="row row--between" style="margin-top:10px;gap:10px;flex-wrap:wrap">
         <span class="badge ${p.enabled?'badge--ok':'badge--outline'}">${p.enabled?'Расписание включено':'Расписание выключено'}</span>
-        <span class="badge badge--outline">${esc(Finance.fmtPeriod(pend.period))}</span>
+        <span class="badge badge--outline badge--period">${esc(Finance.fmtPeriod(pend.period))}</span>
       </div>
       <p class="small" style="margin-top:8px">Ближайшая выплата по расписанию: <b>${fmtCut(nextCutTs)}</b>${skip?` · <span class="badge badge--warn">разово отменена</span>`:''}</p>
     </div>
