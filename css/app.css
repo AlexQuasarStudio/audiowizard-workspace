@@ -891,10 +891,10 @@ body.zen .chat-msgs{
 .day-sep{text-align:center;font-size:11px;color:var(--text-2);margin:4px 0 5px;width:100%;max-width:760px;z-index:2;transition:opacity .45s var(--ease)}
 /* Залипание включает ТОЛЬКО та дата, что дошла до верха (.on-scroll ставит JS):
    sticky у всех дат разом наслаивал их друг на друга (все липли к top:8px). */
-.day-sep.on-scroll{position:sticky;top:0;z-index:4}
+.day-sep.on-scroll{position:sticky;top:var(--pin-off, 0px);z-index:4}
 /* В zen сверху парит плашка чата (absolute, top:10, высота ~55): залипшая
    дата должна вставать ПОД ней, а не прятаться за ней. */
-body.zen .day-sep.on-scroll{top:0}
+body.zen .day-sep.on-scroll{top:var(--pin-off, 0px)}
 .day-sep>span{display:inline-block;background:color-mix(in srgb,var(--panel) 78%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--border-2);border-radius:99px;padding:4px 13px;box-shadow:var(--sh-1);font-weight:600;letter-spacing:.01em}
 /* Дата в потоке всегда видна и кликабельна: клик ведёт к первому
    сообщению этого дня. «Залипшая» сверху плашка чуть ярче — она же
@@ -1980,7 +1980,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1582");mask-image:url("../bg/pattern-ai.svg?v=1582");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1583");mask-image:url("../bg/pattern-ai.svg?v=1583");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2066,7 +2066,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1582");mask-image:url("../bg/pattern-ai.svg?v=1582");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1583");mask-image:url("../bg/pattern-ai.svg?v=1583");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3196,8 +3196,22 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 @keyframes ddSubOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-3px)}}
 
 /* Короткий пузырь: реакции + время одной неразрывной группой в конце текста */
-.txt--react-inline .msg__tail-inline{display:inline-flex;align-items:center;gap:4px;vertical-align:bottom;white-space:nowrap;margin-left:6px}
-.txt--react-inline .msg__tail-inline .msg__reactions{display:inline-flex;align-items:center;gap:3px}
+.txt--react-inline .msg__tail-inline{display:inline-flex;align-items:center;gap:6px;vertical-align:bottom;white-space:nowrap;margin-left:8px}
+/* Хвост остаётся в строке, только если реально прижат к правому краю пузыря;
+   иначе переносим его отдельной строкой вправо (ставит fitMsgTails). */
+.msg__foot--tail{gap:0;justify-content:flex-end}
+.txt--react-inline .msg__tail-inline .msg__reactions{display:inline-flex;align-items:center;gap:3px;width:auto;max-width:none;min-width:0;margin:0;flex:none}
 .txt--react-inline .msg__tail-inline .time{margin:0}
 .txt--react-inline .msg__tail-inline .react-pill{padding:1px 6px;min-height:18px;font-size:12px}
 .pinned-msg-bar__date{font-size:10.5px;color:var(--faint);letter-spacing:.02em}
+
+/* Плашка «%» вплотную к полю ставки: одна склейка, без зазора и двойной рамки */
+.calc-lang-fromto .calc-lang-rate-wrap{display:inline-flex;align-items:stretch;flex:none}
+.calc-lang-fromto .calc-lang-rate-wrap .calc-lang-rate{border-right:0!important;border-top-right-radius:0!important;border-bottom-right-radius:0!important;width:38px!important}
+.calc-lang-fromto .calc-lang-rate-wrap .calc-lang-rate-unit{height:auto;align-self:stretch;display:inline-flex;align-items:center;padding:0 6px;border-left:0;border-radius:0 7px 7px 0;background:var(--bg-2);color:var(--muted);font-size:10.5px;font-weight:650}
+
+/* Плашка закреплённого перекрывала первое сообщение: добавляем её высоту
+   в верхний отступ ленты и в scroll-padding (для deep link и scrollIntoView).
+   max() — чтобы отступ не уменьшался, когда плашки нет. */
+.chat-main .chat-msgs{padding-top:max(var(--chat-pad-top,66px), var(--pin-off,0px));scroll-padding-top:var(--pin-off,0px);transition:padding-top .2s var(--ease)}
+body.zen .chats-layout .chat-msgs{padding-top:max(var(--chat-pad-top,73px), var(--pin-off,0px));scroll-padding-top:var(--pin-off,0px)}

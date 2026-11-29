@@ -3101,7 +3101,7 @@ ex.innerHTML = avatarHTML(user(), '');
   }
   /* Метрики одного разреза. Используется в интерфейсе и в экспорте. */
   function revAggMetrics(dim, items, revenue){
-    const vol = dim === 'niche' || dim === 'service';
+    const vol = true;
     const list = (items || []).map(it => ({
       key: it.key,
       label: it.label,
@@ -3113,43 +3113,96 @@ ex.innerHTML = avatarHTML(user(), '');
       volume: vol ? Number(it.volume) || 0 : null,
       volume_unit: vol ? (it.volume_unit || '') : null,
       avg_volume: vol && it.orders ? Math.round((Number(it.volume) || 0) / it.orders * 10) / 10 : null,
-      services: dim === 'niche' ? (it.services || []) : null,
+      services: it.services || null,
       accrued: dim === 'executor' ? Number(it.accrued) || 0 : null,
       paid: dim === 'executor' ? Number(it.paid) || 0 : null,
       exec_debt: dim === 'executor' ? Number(it.debt) || 0 : null
     }));
     return list.sort((a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label, 'ru'));
   }
+  /* Метаданные заказа (услуга и объём) — из строк детализации: у заказов
+     исполнителя своих полей нет, а объём и услуга нужны и там. */
+  function revAggServices(map, revenue){
+    return [...map.values()].map(s => ({
+      key: s.key,
+      label: s.label,
+      revenue: s.revenue,
+      orders: s.orders,
+      avg: s.orders ? Math.round(s.revenue / s.orders) : 0,
+      share: revenue ? s.revenue / revenue * 100 : 0,
+      debt: s.debt,
+      volume: s.volume,
+      volume_unit: s.volume_unit,
+      avg_volume: s.orders ? Math.round(s.volume / s.orders * 10) / 10 : null,
+      accrued: s.accrued != null ? s.accrued : null,
+      paid: s.paid != null ? s.paid : null
+    })).sort((a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label, 'ru'));
+  }
   function revAggregate(rows, byExecutor, dim, revenue){
+    const meta = new Map();
+    (rows || []).forEach(r => { if (r.order_id) meta.set(r.order_id, r); });
     if (dim === 'executor'){
-      /* Исполнители — из расшифровки заказ/исполнитель: сумма долей исполнителей
-         равна выручке, а оплата и долг считаются по каждому исполнителю. */
+      /* Исполнители — из расшифровки заказ/исполнитель: сумма долей равна
+         выручке, оплата и долг считаются по каждому исполнителю, а объём и
+         услуга подтягиваются из метаданных заказа (один раз на заказ). */
       const map = new Map();
       (byExecutor || []).forEach(r => {
         const key = r.executor || '';
-        const cur = map.get(key) || { key, label: revAggLabel(dim, key), revenue:0, orders:0, debt:0, accrued:0, paid:0, orderSet:new Set() };
-        cur.revenue += Number(r.amount) || 0;
-        cur.accrued += Number(r.amount) || 0;
-        cur.paid += Number(r.paid) || 0;
+        const o = meta.get(r.order_id) || {};
+        const amount = Number(r.amount) || 0;
+        const paid = Number(r.paid) || 0;
+        const cur = map.get(key) || { key, label: revAggLabel(dim, key), revenue:0, orders:0, debt:0,
+          volume:0, volume_unit:'', accrued:0, paid:0, orderSet:new Set(), services:new Map() };
+        cur.revenue += amount;
+        cur.accrued += amount;
+        cur.paid += paid;
         cur.debt += Number(r.debt) || 0;
-        if (r.order_id && !cur.orderSet.has(r.order_id)){ cur.orderSet.add(r.order_id); cur.orders += 1; }
+        const sk = o.service || '';
+        const sv = cur.services.get(sk) || { key:sk, label:revAggLabel('service', sk), revenue:0, orders:0, debt:0,
+          volume:0, volume_unit:'', accrued:0, paid:0, orderSet:new Set() };
+        sv.revenue += amount;
+        sv.accrued += amount;
+        sv.paid += paid;
+        sv.debt += Number(r.debt) || 0;
+        if (r.order_id && !sv.orderSet.has(r.order_id)){
+          sv.orderSet.add(r.order_id);
+          sv.orders += 1;
+          sv.volume += Number(o.volume) || 0;
+          if (!sv.volume_unit) sv.volume_unit = o.volume_unit || '';
+        }
+        cur.services.set(sk, sv);
+        if (r.order_id && !cur.orderSet.has(r.order_id)){
+          cur.orderSet.add(r.order_id);
+          cur.orders += 1;
+          cur.volume += Number(o.volume) || 0;
+          if (!cur.volume_unit) cur.volume_unit = o.volume_unit || '';
+        }
         map.set(key, cur);
       });
-      return revAggMetrics(dim, [...map.values()], revenue);
+      return revAggMetrics(dim, [...map.values()].map(g => ({ ...g, services: revAggServices(g.services, revenue) })), revenue);
     }
-    /* Услуги и клиенты — по уникальным заказам, а не по строкам расшифровок. */
+    /* Клиенты — по уникальным заказам, с разрезом по услугам внутри. */
     const map = new Map();
     (rows || []).forEach(r => {
       const key = r[dim] || '';
-      const cur = map.get(key) || { key, label: revAggLabel(dim, key), revenue:0, orders:0, debt:0, volume:0, volume_unit:'' };
+      const cur = map.get(key) || { key, label: revAggLabel(dim, key), revenue:0, orders:0, debt:0,
+        volume:0, volume_unit:'', services:new Map() };
       cur.revenue += Number(r.total) || 0;
       cur.orders += 1;
       cur.debt += Number(r.debt) || 0;
       cur.volume += Number(r.volume) || 0;
       if (!cur.volume_unit) cur.volume_unit = r.volume_unit || '';
+      const sk = r.service || '';
+      const sv = cur.services.get(sk) || { key:sk, label:revAggLabel('service', sk), revenue:0, orders:0, debt:0, volume:0, volume_unit:'' };
+      sv.revenue += Number(r.total) || 0;
+      sv.orders += 1;
+      sv.debt += Number(r.debt) || 0;
+      sv.volume += Number(r.volume) || 0;
+      if (!sv.volume_unit) sv.volume_unit = r.volume_unit || '';
+      cur.services.set(sk, sv);
       map.set(key, cur);
     });
-    return revAggMetrics(dim, [...map.values()], revenue);
+    return revAggMetrics(dim, [...map.values()].map(g => ({ ...g, services: revAggServices(g.services, revenue) })), revenue);
   }
   function revNicheAggregate(rows, revenue){
     const map = new Map();
@@ -3708,10 +3761,14 @@ ex.innerHTML = avatarHTML(user(), '');
   const REV_AGG_PAGE = 10;
   const revAggState = { dim:'niche', q:'', page:{ niche:1, client:1, executor:1 } };
   function revAggFmtPct(v){ return (Number(v) || 0).toFixed(1).replace('.', ',') + '%'; }
-  function revAggFmtVol(v, unit){ return (Number(v) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + (unit ? ' ' + unit : ''); }
+  const REV_VOL_UNITS = { min:'мин', char:'знаков', char_ns:'знаков без пробелов', page:'стр.', other:'др.' };
+  function revAggFmtVol(v, unit){
+    const label = unit ? (REV_VOL_UNITS[unit] || unit) : '';
+    return (Number(v) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + (label ? ' ' + label : '');
+  }
   function revAggHead(dim){
     const exec = dim === 'executor';
-    const vol = dim === 'niche' || dim === 'service';
+    const vol = true;
     const isClient = !!(typeof me === 'function' && me() && me().role === 'client');
     return `<thead><tr>
       <th class="ragg-name">${esc(dim === 'niche' ? 'Специализация / услуга' : REV_AGG_DIMS[dim].label)}</th>
@@ -3726,11 +3783,11 @@ ex.innerHTML = avatarHTML(user(), '');
   }
   function revAggRowHtml(r, dim, total, maxShare, cls=''){
     const exec = dim === 'executor';
-    const vol = dim === 'niche' || dim === 'service';
+    const vol = true;
     const share = total ? (r.revenue / total * 100) : 0;
     const barW = maxShare ? Math.max(2, Math.round(share / maxShare * 100)) : 0;
     return `<tr class="${cls}">
-      <td class="ragg-name ${dim === 'service' ? 'ragg-sub-name' : ''}"><span class="ragg-title" title="${esc(r.label)}">${esc(r.label)}</span>${dim === 'niche' && (r.services || []).length ? `<span class="ragg-group-count">${r.services.length} ${svcPlural(r.services.length)}</span>` : ''}<span class="ragg-meter" aria-hidden="true"><i style="width:${barW}%"></i></span></td>
+      <td class="ragg-name ${cls.includes('ragg-sub') ? 'ragg-sub-name' : ''}"><span class="ragg-title" title="${esc(r.label)}">${esc(r.label)}</span>${(r.services || []).length ? `<span class="ragg-group-count">${r.services.length} ${svcPlural(r.services.length)}</span>` : ''}<span class="ragg-meter" aria-hidden="true"><i style="width:${barW}%"></i></span></td>
       <td class="pay-cell"><b>${fmtMoney(r.revenue)}</b></td>
       <td class="pay-cell">${r.orders}</td>
       ${vol ? `<td class="pay-cell">${r.volume ? revAggFmtVol(r.volume, r.volume_unit) : '—'}</td><td class="pay-cell">${r.avg_volume ? revAggFmtVol(r.avg_volume, r.volume_unit) : '—'}</td>` : ''}
@@ -3745,16 +3802,14 @@ ex.innerHTML = avatarHTML(user(), '');
     const q = revAggState.q.trim().toLowerCase();
     let items = all;
     if (q){
-      if (dim === 'niche'){
-        items = all.map(g => {
-          const groupMatch = g.label.toLowerCase().includes(q);
-          const services = (g.services || []).filter(s => s.label.toLowerCase().includes(q));
-          if (!groupMatch && !services.length) return null;
-          return { ...g, services: groupMatch ? (g.services || []) : services };
-        }).filter(Boolean);
-      } else {
-        items = all.filter(r => r.label.toLowerCase().includes(q));
-      }
+      /* Поиск ищет и по услугам внутри строки: у клиентов и исполнителей
+         разрез по услугам тоже есть, иначе совпадение по услуге не найти. */
+      items = all.map(g => {
+        const groupMatch = g.label.toLowerCase().includes(q);
+        const services = (g.services || []).filter(s => s.label.toLowerCase().includes(q));
+        if (!groupMatch && !services.length) return null;
+        return { ...g, services: groupMatch ? (g.services || []) : services };
+      }).filter(Boolean);
     }
     const pages = Math.max(1, Math.ceil(items.length / REV_AGG_PAGE));
     const page = Math.min(Math.max(1, revAggState.page[dim] || 1), pages);
@@ -3770,16 +3825,17 @@ ex.innerHTML = avatarHTML(user(), '');
     const dims = ['admin','top_manager','manager'].includes((typeof me === 'function' && me() ? me().role : '')) ? revAggDims() : ['niche'];
     const tabs = dims.map(d => `<button type="button" class="${d === dim ? 'on' : ''}" data-ragg-tab="${d}">${esc(REV_AGG_DIMS[d].label)}</button>`).join('');
     const body = slice.length
-      ? (dim === 'niche'
-        ? slice.map(g => revAggRowHtml(g, 'niche', revenue, maxShare, 'ragg-group') + (g.services || []).map(s => revAggRowHtml(s, 'service', revenue, maxShare, 'ragg-sub')).join('')).join('')
-        : slice.map(r => revAggRowHtml(r, dim, revenue, maxShare)).join(''))
-      : `<tr><td colspan="${dim === 'client' ? 6 : 8}" class="ragg-empty">${q ? `Ничего не найдено по запросу «${esc(revAggState.q.trim())}»` : esc(REV_AGG_DIMS[dim].none)}</td></tr>`;
+      ? slice.map(r => revAggRowHtml(r, dim, revenue, maxShare, (r.services || []).length ? 'ragg-group' : '')
+          + (r.services || []).map(s => revAggRowHtml(s, dim, revenue, maxShare, 'ragg-sub')).join('')).join('')
+      : `<tr><td colspan="${dim === 'executor' ? 10 : 8}" class="ragg-empty">${q ? `Ничего не найдено по запросу «${esc(revAggState.q.trim())}»` : esc(REV_AGG_DIMS[dim].none)}</td></tr>`;
     const found = q ? `<span class="faint">найдено ${items.length} из ${all.length}</span>` : `<span class="faint">${all.length} в разрезе</span>`;
     const note = dim === 'executor'
-      ? '<div class="small faint ragg-note">Доля выручки — от общей выручки периода: остальное уходит админу, менеджеру и в свободный остаток.</div>'
-      : dim === 'niche'
-        ? '<div class="small faint ragg-note">Услуги сгруппированы внутри специализаций: строка специализации — итог, ниже — её услуги.</div>'
-        : '';
+      ? '<div class="small faint ragg-note">Доля выручки — от общей выручки периода: остальное уходит админу, менеджеру и в свободный остаток. Под каждым исполнителем — разрез по услугам: заказы, объём и суммы.</div>'
+      : dim === 'client'
+        ? '<div class="small faint ragg-note">Под каждым клиентом — разрез по услугам: сколько заказов, объём и суммы по каждой услуге.</div>'
+        : dim === 'niche'
+          ? '<div class="small faint ragg-note">Услуги сгруппированы внутри специализаций: строка специализации — итог, ниже — её услуги.</div>'
+          : '';
     return `
       <div class="ragg-card card">
         <div class="ragg-head">
@@ -4765,6 +4821,29 @@ ex.innerHTML = avatarHTML(user(), '');
     };
     /* Отступы ленты от шапки и поля ввода — одинаковые сверху и снизу.
        Иначе первые сообщения/дата прячутся под шапкой. */
+    /* Хвост короткого пузыря (реакции + время) держится в строке, пока прижат
+       к правому краю. Если текст переносится и хвост остался в середине строки —
+       уводим его отдельной строкой вправо: у длинных сообщений время висело
+       посередине пузыря (было видно на сообщениях Павла Смирнова). */
+    const fitMsgTails = (box) => {
+      if (!box || !box.querySelectorAll) return;
+      box.querySelectorAll('.txt--react-inline').forEach(txt => {
+        const tail = txt.querySelector('.msg__tail-inline');
+        const bubble = txt.closest('.msg__bubble');
+        if (!tail || !bubble) return;
+        const cs = getComputedStyle(bubble);
+        const right = bubble.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0);
+        const tr = tail.getBoundingClientRect();
+        if (!tr.width) return;
+        /* хвост у правого края и не вылезает — оставляем в строке */
+        if (tr.right <= right + 1 && right - tr.right <= 3) return;
+        txt.classList.remove('txt--react-inline');
+        const foot = document.createElement('div');
+        foot.className = 'msg__foot msg__foot--tail';
+        foot.appendChild(tail);
+        bubble.appendChild(foot);
+      });
+    };
     const syncChatPads = () => {
       const cm = root.querySelector('.chat-main');
       if (!cm) return;
@@ -5728,6 +5807,7 @@ const cm = root.querySelector('.chat-main');
           /* После перезагрузки шапка чата может быть ещё не измерена — верхний
              паддинг встал бы 8px вместо 63px, и дата не закреплялась. */
           try { syncChatPads(); } catch(e){}
+          try { fitMsgTails(box); } catch(e){}
           box.scrollTop = initialTarget();
           chatScrollMap[c.id] = { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight };
           if (hideUntilReady) box.style.visibility = '';
@@ -5739,6 +5819,7 @@ const cm = root.querySelector('.chat-main');
             requestAnimationFrame(() => {
               if (!box.isConnected) return;
               try { syncChatPads(); } catch(e){}
+              try { fitMsgTails(box); } catch(e){}
             });
           }, delay));
           /* Новый чат: лента продолжает расти (контент догружается, окно только
@@ -5825,6 +5906,14 @@ const cm = root.querySelector('.chat-main');
             <span class="pinned-msg-bar__body"><b>${esc(pa?pa.full_name:'')}</b><span>${esc((pinnedMsg.text||'').slice(0,80))}</span><span class="pinned-msg-bar__date">${esc(pinDate(pinnedMsg.created_at))}</span></span>
             ${pinnedList.length > 1 ? `<span class="pinned-msg-bar__cnt">${pinnedList.length}</span>` : ''}
             <button class="iconbtn" id="chat-pinned-x" aria-label="Открепить">${icon('x','ico-sm')}</button>`;
+          /* Плашка закреплённого занимает верх: дата должна липнуть ниже неё. */
+          if (box){
+            /* Смещение считаем от верха ленты, а не от высоты плашки: плашка
+               висит на 62px ниже шапки, поэтому одна её высота неверна и
+               закрывала первое сообщение и верхнюю дату. */
+            const pr = pbar.getBoundingClientRect(), br = box.getBoundingClientRect();
+            box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top + 8)) + 'px');
+          }
           if (window.__pinnedShownId !== pinnedMsg.id){
             window.__pinnedShownId = pinnedMsg.id;
             pbar.classList.add('pin-in');
@@ -5911,6 +6000,7 @@ const cm = root.querySelector('.chat-main');
           try { window.__paintPinned(); } catch(e){}
         } else {
           pbar.hidden = true; pbar.innerHTML = '';
+          if (box) box.style.setProperty('--pin-off', '0px');
         }
       }
       /* Клик по дате: если дата ещё НЕ залипла — плавный скролл к первому
@@ -7275,7 +7365,7 @@ const cm = root.querySelector('.chat-main');
                 label: word.charAt(0).toUpperCase() + word.slice(1), icon:'pin', onClick:()=>{
                   m.pinned = true; m.pinned_at = Date.now(); m.pinned_until = ms ? Date.now() + ms : null;
                   saveState();
-                  try { pushChatAction(`${u.full_name} закрепил(а) сообщение на ${word}`); } catch(e){}
+                  try { pushChatAction(`${u.full_name} закрепил(а) сообщение`); } catch(e){}
                   toast('Сообщение закреплено на ' + word,'ok'); renderChat();
                 }
               })) }]),
@@ -9820,10 +9910,8 @@ const cm = root.querySelector('.chat-main');
               <span class="box"><svg><use href="#i-check-c"/></svg></span>
               <span class="calc-lang-name">${esc(l.label)}</span>
               <span class="calc-lang-fromto" title="Надбавка с языка и на язык, % к сумме">
-                <span class="calc-lang-rate-label">с</span><input class="input calc-lang-rate" data-lang-from="${esc(l.code)}" type="number" min="0" max="100" step="1" aria-label="Надбавка с языка ${esc(l.label)}, %" value="${langFromVal(l.code)}">
-                <span class="calc-lang-rate-unit">%</span>
-                <span class="calc-lang-rate-label">на</span><input class="input calc-lang-rate" data-lang-to="${esc(l.code)}" type="number" min="0" max="100" step="1" aria-label="Надбавка на язык ${esc(l.label)}, %" value="${langToVal(l.code)}">
-                <span class="calc-lang-rate-unit">%</span>
+                <span class="calc-lang-rate-label">с</span><span class="calc-lang-rate-wrap"><input class="input calc-lang-rate" data-lang-from="${esc(l.code)}" type="number" min="0" max="100" step="1" aria-label="Надбавка с языка ${esc(l.label)}, %" value="${langFromVal(l.code)}"><span class="calc-lang-rate-unit">%</span></span>
+                <span class="calc-lang-rate-label">на</span><span class="calc-lang-rate-wrap"><input class="input calc-lang-rate" data-lang-to="${esc(l.code)}" type="number" min="0" max="100" step="1" aria-label="Надбавка на язык ${esc(l.label)}, %" value="${langToVal(l.code)}"><span class="calc-lang-rate-unit">%</span></span>
               </span>
             </label>`).join('')}
           </div>
