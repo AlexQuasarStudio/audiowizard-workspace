@@ -415,7 +415,8 @@ function showDropdown(anchor, items, opts={}){
     if (it === '-') return '<div class="dd__sep"></div>';
     if (it.label && it.header) return `<div class="dd__label">${esc(it.label)}</div>`;
     const check = it.checked ? icon('check-c','dd__check') : '';
-    return `<button class="dd__item ${it.danger?'dd__item--danger':''}" data-i="${items.indexOf(it)}">${it.icon?icon(it.icon):''}<span style="flex:1">${esc(it.label)}</span>${check}</button>`;
+    const arrow = it.children ? `<span class="dd__arrow">${icon('chev-r','ico-sm')}</span>` : '';
+    return `<button class="dd__item ${it.danger?'dd__item--danger':''}" data-i="${items.indexOf(it)}">${it.icon?icon(it.icon):''}<span style="flex:1">${esc(it.label)}</span>${arrow}${check}</button>`;
   }).join('');
   document.body.appendChild(dd);
   const r = (anchor && anchor.getBoundingClientRect) ? anchor.getBoundingClientRect() : { left:0, top:0, right:0, bottom:0 };
@@ -474,9 +475,31 @@ function showDropdown(anchor, items, opts={}){
       emBtn.classList.toggle('dd__emoji--on');
       return;
     }
+    const sb = e.target.closest('[data-sub-i]');
+    if (sb){
+      const [pi, ci] = sb.dataset.subI.split(':').map(Number);
+      const parent = items[pi];
+      const child = parent && parent.children && parent.children[ci];
+      if (child && child.onClick){ closeDropdown(); child.onClick(); }
+      return;
+    }
     const b = e.target.closest('[data-i]');
     if (!b) return;
     const it = items[+b.dataset.i];
+    /* Пункт со вложенным списком раскрывается на месте, без второй плашки. */
+    if (it && it.children){
+      const op = dd.querySelector('.dd__sub[data-sub="' + b.dataset.i + '"]');
+      if (op){ op.remove(); b.classList.remove('is-open'); return; }
+      dd.querySelectorAll('.dd__sub').forEach(x => x.remove());
+      dd.querySelectorAll('.dd__item.is-open').forEach(x => x.classList.remove('is-open'));
+      const box = document.createElement('div');
+      box.className = 'dd__sub';
+      box.dataset.sub = b.dataset.i;
+      box.innerHTML = it.children.map((c, j) => `<button class="dd__item dd__item--sub" data-sub-i="${b.dataset.i}:${j}">${c.icon?icon(c.icon):''}<span style="flex:1">${esc(c.label)}</span></button>`).join('');
+      b.after(box);
+      b.classList.add('is-open');
+      return;
+    }
     if (it.keepOpen){
       it.onClick && it.onClick(it);
       const sp = b.querySelector('span');

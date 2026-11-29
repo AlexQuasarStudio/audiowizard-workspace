@@ -7255,19 +7255,14 @@ const cm = root.querySelector('.chat-main');
                 m.pinned = false; m.pinned_until = null; saveState(); renderChat();
                 toast('Сообщение откреплено','ok');
               } }]
-            : [{ label:'Закрепить', icon:'pin', onClick:()=>{
-                const anchor = box && box.querySelector('.msg[data-msg="' + m.id + '"]');
-                if (typeof showDropdown !== 'function' || !anchor) return;
-                const rr = anchor.getBoundingClientRect();
-                showDropdown(anchor, [['навсегда', 0], ['на сутки', 86400000], ['на неделю', 7*86400000], ['на месяц', 30*86400000]].map(([word, ms]) => ({
-                  label: word.charAt(0).toUpperCase() + word.slice(1), icon:'pin', onClick:()=>{
-                    m.pinned = true; m.pinned_at = Date.now(); m.pinned_until = ms ? Date.now() + ms : null;
-                    saveState();
-                    try { pushChatAction(`${u.full_name} закрепил(а) сообщение на ${word}`); } catch(e){}
-                    toast('Сообщение закреплено на ' + word,'ok'); renderChat();
-                  }
-                })), { x: rr.left + 12, y: rr.top + 12, force:true });
-              } }]),
+            : [{ label:'Закрепить', icon:'pin', children: [['навсегда', 0], ['на сутки', 86400000], ['на неделю', 7*86400000], ['на месяц', 30*86400000]].map(([word, ms]) => ({
+                label: word.charAt(0).toUpperCase() + word.slice(1), icon:'pin', onClick:()=>{
+                  m.pinned = true; m.pinned_at = Date.now(); m.pinned_until = ms ? Date.now() + ms : null;
+                  saveState();
+                  try { pushChatAction(`${u.full_name} закрепил(а) сообщение на ${word}`); } catch(e){}
+                  toast('Сообщение закреплено на ' + word,'ok'); renderChat();
+                }
+              })) }]),
 
           { label:'Копировать текст', icon:'copy', onClick:()=>{
               try { navigator.clipboard.writeText(m.text||''); toast('Текст скопирован','ok'); }
