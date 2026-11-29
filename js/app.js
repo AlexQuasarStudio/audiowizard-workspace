@@ -5916,7 +5916,10 @@ const cm = root.querySelector('.chat-main');
                висит на 62px ниже шапки, поэтому одна её высота неверна и
                закрывала первое сообщение и верхнюю дату. */
             const pr = pbar.getBoundingClientRect(), br = box.getBoundingClientRect();
-            box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top + 8)) + 'px');
+            /* Дата липнет ровно к низу плашки: собственный отступ 4px у
+               разделителя и даёт тот самый «естественный» зазор. Раньше
+               здесь прибавлялось ещё 8px, и дата висела заметно ниже. */
+            box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top)) + 'px');
           }
           if (window.__pinnedShownId !== pinnedMsg.id){
             window.__pinnedShownId = pinnedMsg.id;
