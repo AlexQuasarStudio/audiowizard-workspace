@@ -1522,7 +1522,7 @@ const QUICK_BY_ROLE = {
       $('#app').innerHTML = `
         <div class="auth">
           <div class="auth__aurora"></div>
-          ${S.settings && S.settings.appBg !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
+          ${appBgCur() !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
           <div class="auth__card">
             <div class="auth__logo">${icon('logo-full')}</div>
             <h1 class="auth__title">Приглашение недоступно</h1>
@@ -1536,7 +1536,7 @@ const QUICK_BY_ROLE = {
     $('#app').innerHTML = `
       <div class="auth">
         <div class="auth__aurora"></div>
-        ${S.settings && S.settings.appBg !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
+        ${appBgCur() !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
         <div class="auth__card auth__card--join">
           <div class="auth__logo">${icon('logo-full')}</div>
           <h1 class="auth__title">Вас пригласили в Audiowizard</h1>
@@ -1597,7 +1597,7 @@ const QUICK_BY_ROLE = {
     $('#app').innerHTML = `
       <div class="auth">
         <div class="auth__aurora"></div>
-        ${S.settings && S.settings.appBg !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
+        ${appBgCur() !== 'none' ? `<div class="auth__doodles" aria-hidden="true"></div>` : ''}
         <div class="auth__card">
           <div class="auth__logo">${icon('logo-full')}</div>
           <h1 class="auth__title">Audiowizard Workspace</h1>
@@ -12522,7 +12522,7 @@ function initPWA(){
       if (gone){
         /* плавно гасим, чтобы переключение было видно, и убираем только после */
         gone.style.opacity = '0';
-        setTimeout(()=>{ if (!(S.settings && S.settings.appBg !== 'none')) layer.innerHTML = ''; }, 320);
+        setTimeout(()=>{ if (appBgCur() === 'none') layer.innerHTML = ''; }, 320);
       } else if (layer) layer.innerHTML = '';
       return;
     }
@@ -12601,6 +12601,7 @@ function initPWA(){
       el.style.webkitMaskPosition = 'top left';
       el.style.maskPosition = 'top left';
       if (fresh){ el.style.opacity = '0'; requestAnimationFrame(()=>{ el.style.opacity = ''; }); }
+      else el.style.opacity = '';
       /* маска по АЛЬФЕ, а не по яркости: иначе светлота линий зависит от цвета SVG
          и в светлой теме узор почти исчезает */
       el.style.maskMode = 'alpha';
@@ -13028,7 +13029,13 @@ function initPWA(){
     const sp = $('#splash');
     let bgOn = true;
     const raw = localStorage.getItem('aw_state_v1');
-    if (raw){ const st = JSON.parse(raw); bgOn = !(st && st.settings && st.settings.appBg === 'none'); }
+    if (raw){
+      const st = JSON.parse(raw);
+      const cu = (st.users || []).find(u => u.id === st.currentUserId);
+      const own = cu && cu.prefs && cu.prefs.appBg;
+      /* Заставка знает только сохранённое состояние: берём фон последнего профиля. */
+      bgOn = !(own === 'none' || (own === undefined && st.settings && st.settings.appBg === 'none'));
+    }
     if (sp && !bgOn) sp.classList.add('no-doodles');
   } catch(e){}
 
