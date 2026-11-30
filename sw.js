@@ -1,5 +1,5 @@
 /* Audiowizard Workspace — Service Worker (кеш оболочки, обновления, офлайн) */
-const VER = '0.1-prototype.1591';
+const VER = '0.1-prototype.1592';
 const CACHE = `aw-shell-${VER}`;
 
 const PRECACHE = [

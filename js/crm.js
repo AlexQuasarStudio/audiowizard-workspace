@@ -2285,7 +2285,8 @@ const CRM = (() => {
         };
         /* Объём по файлам: каждый аудиофайл можно разделить между
            исполнителями поровну или пропорционально их долям/суммам. */
-        const audioFiles = ()=> form.files.filter(f=>+f.duration > 0);
+        /* Файл можно вписать без загрузки: такие строки видны и при нулевом объёме. */
+        const audioFiles = ()=> form.files.filter(f=>+f.duration > 0 || f.manual);
         const fileMinutes = f => Math.round(((+f.duration||0)/60)*10)/10;
         const execShort = uid => String(((userById(uid)||{}).full_name||'—')).split(' ')[0];
         const volWeights = ()=>{
@@ -2326,39 +2327,85 @@ const CRM = (() => {
             return `${esc(execShort(e.uid))}: <b>${mins.toFixed(1)}</b> мин`;
           }).join(' · ');
         };
+        const volAddForm = ()=>`<div class="row" style="gap:6px;margin:8px 0 2px;flex-wrap:wrap">
+          <input class="input" id="of-vol-name" placeholder="Название файла" style="flex:1;min-width:150px;padding:6px 9px">
+          <input class="input" id="of-vol-min" type="number" min="0" step="0.5" placeholder="мин" style="width:80px;padding:6px 7px" title="Объём в минутах">
+          <button class="btn btn--soft btn--sm" type="button" data-vol-add>${icon('plus')} Вписать без загрузки</button>
+        </div>`;
         const renderVolSplit = ()=>{
           const box = g('#of-vol-split');
           if (!box) return;
           const files = audioFiles();
+          const head = `<div class="row row--between" style="gap:8px"><b style="font-size:13px">${icon('chart','ico-sm')} Объём по файлам</b>
+            ${form.executors.length ? `<span class="row" style="gap:4px"><button class="btn btn--ghost btn--sm" type="button" data-vol-all="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-all="prop">Пропорц.</button></span>` : ''}</div>`;
           if (!files.length){
-            box.innerHTML = '<div class="card card-pad" style="background:var(--bg-2)"><b style="font-size:13px">Объём по файлам</b><div class="small faint" style="margin-top:6px">Добавьте аудиофайлы — длительность определится сама, и объём можно будет разделить между исполнителями.</div></div>';
-            return;
-          }
-          if (!form.executors.length){
-            box.innerHTML = '<div class="card card-pad" style="background:var(--bg-2)"><b style="font-size:13px">Объём по файлам</b><div class="small faint" style="margin-top:6px">Сначала выберите исполнителей.</div></div>';
+            box.innerHTML = `<div class="card card-pad" style="background:var(--bg-2)">${head}
+              <div class="small faint" style="margin:6px 0 2px">Объём можно вписать вручную — загружать файл не обязательно.</div>
+              ${volAddForm()}
+              <div class="small faint" style="margin-top:6px">Добавьте аудиофайлы — длительность определится сама, и объём можно будет разделить между исполнителями.</div></div>`;
             return;
           }
           box.innerHTML = `<div class="card card-pad" style="background:var(--bg-2)">
-            <div class="row row--between" style="gap:8px"><b style="font-size:13px">${icon('chart','ico-sm')} Объём по файлам</b>
-              <span class="row" style="gap:4px"><button class="btn btn--ghost btn--sm" type="button" data-vol-all="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-all="prop">Пропорц.</button></span></div>
-            <div class="small faint" style="margin:6px 0 8px">Каждый файл делится отдельно; «пропорционально» — по текущим долям или суммам исполнителей.</div>
+            ${head}
+            <div class="small faint" style="margin:6px 0 0">${form.executors.length ? 'Каждый файл делится отдельно; «пропорционально» — по текущим долям или суммам исполнителей.' : 'Сначала выберите исполнителей — затем распределите объём.'}</div>
+            ${volAddForm()}
             ${files.map(f=>{
               const j = form.files.indexOf(f);
               const total = fileMinutes(f);
               const vols = f.volumes || {};
               return `<div data-vol-row="${j}" style="border-top:1px solid var(--border);padding-top:8px;margin-top:8px">
-                <div class="row row--between" style="gap:6px"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.name)}"><b>${esc(f.name)}</b> · ${total.toFixed(1)} мин</span>
-                  <span class="row" style="gap:4px;flex:none"><button class="btn btn--ghost btn--sm" type="button" data-vol-file="${j}" data-vol-mode="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-file="${j}" data-vol-mode="prop">Пропорц.</button></span></div>
-                <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+                <div class="row row--between" style="gap:6px;flex-wrap:wrap"><span class="small" style="min-width:0;flex:1 1 140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.name)}"><b>${esc(f.name)}</b></span>
+                  <span class="row" style="gap:4px;flex:1 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end">
+                    <label class="tiny faint" style="display:inline-flex;align-items:center;gap:3px">мин
+                      <input class="input" style="width:66px;padding:4px 6px" type="number" min="0" step="0.5" data-vol-dur="${j}" value="${total?total.toFixed(1):''}" placeholder="0"></label>
+                    <label class="tiny faint" style="display:inline-flex;align-items:center;gap:3px">частей
+                      <input class="input" style="width:52px;padding:4px 6px" type="number" min="2" max="12" step="1" value="2" data-vol-parts="${j}"></label>
+                    <button class="btn btn--ghost btn--sm" type="button" data-vol-split="${j}" title="Разделить файл на равные части">${icon('split-quarter','ico-sm')} Разделить</button>
+                    ${form.executors.length ? `<button class="btn btn--ghost btn--sm" type="button" data-vol-file="${j}" data-vol-mode="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-file="${j}" data-vol-mode="prop">Пропорц.</button>` : ''}
+                    <button class="btn btn--ghost btn--sm" type="button" data-vol-del="${j}" title="Убрать файл">${icon('x','ico-sm')}</button>
+                  </span></div>
+                ${form.executors.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
                   ${form.executors.map(e=>`<label class="small" style="display:inline-flex;align-items:center;gap:4px">${esc(execShort(e.uid))}
                     <input class="input" style="width:74px;padding:5px 7px" type="number" min="0" step="0.1" data-vol-file="${j}" data-vol-uid="${esc(e.uid)}" value="${(+vols[e.uid]||0).toFixed(1)}"> мин</label>`).join('')}
                 </div>
-                <div class="small faint" data-vol-sum="${j}" style="margin-top:4px"></div>
+                <div class="small faint" data-vol-sum="${j}" style="margin-top:4px"></div>` : ''}
               </div>`;
             }).join('')}
-            <div class="small" data-vol-total style="margin-top:10px"></div>
+            ${form.executors.length ? `<div class="small" data-vol-total style="margin-top:10px"></div>` : ''}
           </div>`;
           updateVolSums();
+        };
+        const addVolFile = ()=>{
+          const nameEl = g('#of-vol-name'), minEl = g('#of-vol-min');
+          const name = ((nameEl && nameEl.value) || '').trim();
+          const mins = Math.max(0, +((minEl && minEl.value) || 0));
+          if (!name && !mins){ toast('Укажите название или объём файла', 'warn'); return; }
+          form.files.push({ name: name || 'Файл без названия', size:0, type:'audio/manual', duration:Math.round(mins*60), manual:true });
+          refreshFiles();
+        };
+        const splitVolFile = (j, n)=>{
+          const f = form.files[j];
+          if (!f) return;
+          const total = fileMinutes(f);
+          n = Math.max(2, Math.min(12, Math.round(n) || 2));
+          if (!(total > 0)){ toast('Сначала укажите объём файла в минутах', 'warn'); return; }
+          const base = f.name.replace(/\s·\sчасть \d+\/\d+$/, '');
+          const per = Math.round(total / n * 10) / 10;
+          const parts = [];
+          let left = total;
+          for (let i = 0; i < n; i++){
+            const m = i === n - 1 ? Math.max(0, Math.round(left * 10) / 10) : per;
+            left = Math.round((left - m) * 10) / 10;
+            parts.push({ name:`${base} · часть ${i+1}/${n}`, size:0, type:f.type || 'audio/manual', duration:Math.round(m * 60), manual: f.manual || f.type === 'audio/manual', volumes:{} });
+          }
+          /* Если исполнители уже есть — каждая часть сразу достаётся своему. */
+          if (form.executors.length) parts.forEach((p, i)=>{
+            const e = form.executors[i % form.executors.length];
+            p.volumes[e.uid] = Math.round((p.duration / 60) * 10) / 10;
+          });
+          form.files.splice(j, 1, ...parts);
+          refreshFiles();
+          toast(`Файл разделён на ${n} частей`, 'ok');
         };
         const volBox = g('#of-vol-split');
         if (volBox){
@@ -2369,8 +2416,25 @@ const CRM = (() => {
               renderVolSplit();
               return;
             }
+            if (e.target.closest('[data-vol-add]')){ addVolFile(); return; }
+            const del = e.target.closest('[data-vol-del]');
+            if (del){ form.files.splice(+del.dataset.volDel, 1); refreshFiles(); return; }
+            const sp = e.target.closest('[data-vol-split]');
+            if (sp){
+              const partsEl = volBox.querySelector(`[data-vol-parts="${sp.dataset.volSplit}"]`);
+              splitVolFile(+sp.dataset.volSplit, partsEl ? +partsEl.value : 2);
+              return;
+            }
             const b = e.target.closest('[data-vol-file][data-vol-mode]');
             if (b){ distributeVol(+b.dataset.volFile, b.dataset.volMode); renderVolSplit(); }
+          });
+          volBox.addEventListener('change', e=>{
+            const dur = e.target.closest('[data-vol-dur]');
+            if (!dur) return;
+            const f = form.files[+dur.dataset.volDur];
+            if (!f) return;
+            f.duration = Math.round(Math.max(0, +dur.value || 0) * 60);
+            refreshFiles();
           });
           volBox.addEventListener('input', e=>{
             const inp = e.target.closest('[data-vol-file][data-vol-uid]');
