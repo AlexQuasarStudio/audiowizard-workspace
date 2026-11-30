@@ -274,7 +274,7 @@ html[data-theme="dark-mono"] .mascot-art{--accent:#14181f;--accent-2:#3d434d;--a
    контур на тёмном фоне их не заменяет. */
 html[data-theme="dark-mono"] .mascot-art .m-ear{fill:#fff}
 .welcome-mascots{display:flex;align-items:flex-end;justify-content:center;pointer-events:none;user-select:none;
-  --mascot-human-w:112px;--mascot-human-h:164px;--mascot-overlap:10px;--mascot-side-shift:12px;--mascot-robot-w:168px;--mascot-robot-h:188px}
+  --mascot-human-w:112px;--mascot-human-h:164px;--mascot-overlap:22px;--mascot-side-shift:12px;--mascot-robot-w:168px;--mascot-robot-h:188px}
 .welcome-mascots__side{display:flex;align-items:flex-end;flex:none;position:relative;z-index:1}
 .welcome-mascots__side .welcome-mascot + .welcome-mascot{margin-left:calc(var(--mascot-overlap) * -1)}
 /* Кучей: крайний от робота человечек стоит на своём месте (у края окна),
@@ -1508,7 +1508,7 @@ body.menu-dragging .main .theme-card:hover{box-shadow:none!important;transform:n
 .aw-win--welcome .aw-win__body{overflow-y:auto;overflow-x:hidden;padding-top:116px}
 .aw-win--locked .aw-win__head{cursor:default}
 .aw-win--welcome .welcome-mascots--float{position:absolute;left:-52px;right:-52px;top:-48px;width:auto;height:190px;margin:0;z-index:2;pointer-events:none;justify-content:center;
-  --mascot-human-w:104px;--mascot-human-h:152px;--mascot-overlap:10px;--mascot-side-shift:8px;--mascot-robot-w:172px;--mascot-robot-h:196px}
+  --mascot-human-w:104px;--mascot-human-h:152px;--mascot-overlap:22px;--mascot-side-shift:8px;--mascot-robot-w:172px;--mascot-robot-h:196px}
 .aw-win--welcome .welcome-hero{padding-top:28px}
 .aw-win--install .aw-win__body{overflow-y:auto}
 .install-row{display:flex;gap:10px;align-items:flex-start}.install-row .sys-ico{flex:none;width:34px;height:34px;border-radius:10px;background:var(--bg-2);display:flex;align-items:center;justify-content:center;color:var(--accent)}
@@ -1523,9 +1523,9 @@ body.menu-dragging .main .theme-card:hover{box-shadow:none!important;transform:n
 .welcome-hero p{max-width:390px;margin:0 auto;color:var(--muted);font-size:13.5px;line-height:1.55}
 .welcome-hero .welcome-kicker{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--border-2);border-radius:99px;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft)}
 .welcome-mascots--modal{width:calc(100% + 96px);margin:-54px -48px -8px;height:190px;overflow:visible;
-  --mascot-human-w:116px;--mascot-human-h:168px;--mascot-overlap:44px;--mascot-side-shift:34px;--mascot-robot-w:176px;--mascot-robot-h:196px}
+  --mascot-human-w:116px;--mascot-human-h:168px;--mascot-overlap:26px;--mascot-side-shift:16px;--mascot-robot-w:176px;--mascot-robot-h:196px}
 @media (max-width:520px){.welcome-mascots--modal{width:calc(100% + 48px);margin-left:-24px;margin-right:-24px;height:154px;
-  --mascot-human-w:62px;--mascot-human-h:92px;--mascot-overlap:6px;--mascot-side-shift:4px;--mascot-robot-w:138px;--mascot-robot-h:158px}}
+  --mascot-human-w:62px;--mascot-human-h:92px;--mascot-overlap:14px;--mascot-side-shift:4px;--mascot-robot-w:138px;--mascot-robot-h:158px}}
 .aw-win--dragging{box-shadow:0 30px 90px -12px rgba(0,0,0,.65);opacity:.97}
 
 /* В активном сплите тень между окнами не рисуется (стык без наложения) */
@@ -1992,7 +1992,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1588");mask-image:url("../bg/pattern-ai.svg?v=1588");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1589");mask-image:url("../bg/pattern-ai.svg?v=1589");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2078,7 +2078,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1588");mask-image:url("../bg/pattern-ai.svg?v=1588");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1589");mask-image:url("../bg/pattern-ai.svg?v=1589");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -2973,7 +2973,7 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 .modal--welcome .modal__h h3{display:none}
 .modal--welcome .modal__b{padding:246px 20px 18px;overflow-y:auto;overscroll-behavior:contain}
 .modal--welcome .welcome-mascots--float{position:absolute;left:-28px;right:-28px;top:8px;width:auto;height:190px;margin:0;z-index:3;pointer-events:none;perspective:720px;transform-style:preserve-3d;justify-content:center;align-items:flex-end;transition:transform .28s var(--ease),opacity .28s var(--ease);
-  --mascot-human-w:96px;--mascot-human-h:140px;--mascot-overlap:8px;--mascot-side-shift:6px;--mascot-robot-w:172px;--mascot-robot-h:192px}
+  --mascot-human-w:96px;--mascot-human-h:140px;--mascot-overlap:24px;--mascot-side-shift:6px;--mascot-robot-w:172px;--mascot-robot-h:192px}
 /* Скролл окна уводит маскотов наверх — они не наезжают на текст формы. */
 .modal--welcome .modal__b.is-scrolled .welcome-mascots--float{transform:translateY(-40px) scale(.94);opacity:.55}
 .modal--welcome .welcome-mascots--float .welcome-mascot--robot{transform:translateZ(64px) rotate(-3deg) translateY(15px);filter:drop-shadow(0 18px 24px rgba(32,33,36,.25))}
@@ -3014,7 +3014,7 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 .share-ico svg{width:16px;height:16px;display:block}
 .sys-ico svg{width:21px;height:21px;display:block}
 @media (max-width:520px){.modal--welcome .welcome-mascots--float{left:0;right:0;top:26px;height:166px;justify-content:center;
-  --mascot-human-w:64px;--mascot-human-h:96px;--mascot-overlap:20px;--mascot-side-shift:0px;--mascot-robot-w:140px;--mascot-robot-h:160px}
+  --mascot-human-w:64px;--mascot-human-h:96px;--mascot-overlap:16px;--mascot-side-shift:0px;--mascot-robot-w:140px;--mascot-robot-h:160px}
   .modal--welcome .modal__b{padding-top:212px}}
 /* Пузыри: время float в конце текста, реакции не меняют ширину */
 .msg__bubble .txt{display:block}
