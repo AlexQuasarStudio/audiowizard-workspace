@@ -509,6 +509,12 @@ tr.inl-tr{animation:inlRowIn .2s var(--ease)}
 .file-row .ico{color:var(--accent);flex:none}
 .file-row .x{margin-left:auto;color:var(--faint);width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center}
 .file-row .x:hover{background:var(--red-soft);color:var(--red)}
+
+/* Пояснение к объёму «другое»: плавно раскрываем, без скачка высоты */
+.of-note{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .28s cubic-bezier(.4,0,.2,1),opacity .2s ease}
+.of-note__in{min-height:0;overflow:hidden}
+.of-note.is-open{grid-template-rows:1fr;opacity:1}
+.of-note__in .input{margin-top:6px}
 .drop-inline{border:1.5px dashed var(--border-2);border-radius:12px;padding:12px;text-align:center;color:var(--faint);font-size:12.5px;cursor:pointer;transition:all var(--dur);margin-top:8px}
 .drop-inline:hover,.drop-inline.over{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 
@@ -1992,7 +1998,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1592");mask-image:url("../bg/pattern-ai.svg?v=1592");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1593");mask-image:url("../bg/pattern-ai.svg?v=1593");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2078,7 +2084,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1592");mask-image:url("../bg/pattern-ai.svg?v=1592");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1593");mask-image:url("../bg/pattern-ai.svg?v=1593");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3018,6 +3024,7 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
   .modal--welcome .modal__b{padding-top:212px}}
 /* Пузыри: время float в конце текста, реакции не меняют ширину */
 .msg__bubble .txt{display:block}
+.msg__bubble{transition:min-width .18s var(--ease)}
 .msg__bubble .txt .time{position:static;float:right;margin:2px 0 0 8px;background:none;box-shadow:none;border-radius:0}
 .msg__bubble .txt--time-inline{padding-right:0}
 /* Подвал пузыря держит только время: колонка реакций здесь не участвует,
@@ -3035,7 +3042,7 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 .msg__foot .time{margin-left:auto}
 .msg__reactions{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;margin:0 auto 0 0}
 .msg__reactions .react-pill{animation:none}
-.msg:has(.msg__reactions){margin-bottom:22px;transition:margin-bottom .22s var(--ease)}
+.msg:has(.msg__foot .msg__reactions){margin-bottom:22px;transition:margin-bottom .22s var(--ease)}
 .msg__reactions.is-gone{opacity:0;transform:translateY(-2px);transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .msg.msg--noreact{margin-bottom:0!important}
 /* Время вернулось в строку текста — лишний подвал больше не занимает место. */
@@ -3221,6 +3228,12 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 
 /* Короткий пузырь: реакции + время одной неразрывной группой в конце текста */
 .txt--react-inline .msg__tail-inline{display:inline-flex;align-items:center;gap:6px;vertical-align:bottom;white-space:nowrap;margin-left:8px}
+/* Хвост меты: float ставит реакции и время в конец последней строки текста
+   и переносит их целиком только когда они реально не влезают. */
+.msg__bubble .txt > .msg__tail-inline{float:right;display:inline-flex;align-items:center;gap:6px;vertical-align:bottom;white-space:nowrap;margin:2px 0 0 8px;max-width:100%}
+.msg__tail-inline .msg__reactions{display:inline-flex;align-items:center;gap:3px;width:auto;max-width:none;min-width:0;margin:0;flex:none}
+.msg__tail-inline .time{margin:0;float:none}
+.msg__tail-inline .react-pill{padding:1px 6px;min-height:18px;font-size:12px}
 /* Хвост остаётся в строке, только если реально прижат к правому краю пузыря;
    иначе переносим его отдельной строкой вправо (ставит fitMsgTails). */
 .msg__foot--tail{gap:0;justify-content:flex-end}

@@ -2001,7 +2001,7 @@ const CRM = (() => {
                   ${[['min','мин'],['char','знаков с пробелами'],['char_ns','знаков без пробелов'],['page','стр.'],['other','другое']].map(([v,l])=>`<option value="${v}" ${((o.volume_unit||'min')===v)?'selected':''}>${l}</option>`).join('')}
                 </select>
               </div>
-              <input class="input" id="of-volume-note" placeholder="Что именно (для «другое»)" style="margin-top:6px" value="${esc(o.volume_note||'')}">
+              <div class="of-note ${((o.volume_unit||'min')==='other')?'is-open':''}" id="of-volume-note-wrap"><div class="of-note__in"><input class="input" id="of-volume-note" placeholder="Что именно (для «другое»)" value="${esc(o.volume_note||'')}"></div></div>
             </div>
             <div class="field"><label>Время на проверку, % срока</label>
               <input class="input" id="of-review-share" type="number" min="0" max="100" step="1" placeholder="20" value="${o.review_share != null ? o.review_share : ''}">
@@ -2447,6 +2447,15 @@ const CRM = (() => {
           });
         }
 
+        /* «Другое» раскрывает пояснение плавно, как остальные поля формы. */
+        const unitSel = g('#of-volume-unit');
+        const noteWrap = g('#of-volume-note-wrap');
+        const syncNote = ()=>{
+          if (!unitSel || !noteWrap) return;
+          noteWrap.classList.toggle('is-open', unitSel.value === 'other');
+        };
+        if (unitSel) unitSel.addEventListener('change', syncNote);
+        syncNote();
         if (fld) fld.addEventListener('input', ()=>{ updExecSum(); });
         const execSearch = debounce(()=>{
           const q = norm(g('#of-ex-search').value);
@@ -2600,7 +2609,7 @@ const CRM = (() => {
             }
             if (meta.service && g('#of-service')) g('#of-service').value = meta.service;
             if (meta.volume != null && g('#of-volume')) g('#of-volume').value = meta.volume || '';
-            if (meta.volumeUnit && g('#of-volume-unit')) g('#of-volume-unit').value = meta.volumeUnit;
+            if (meta.volumeUnit && g('#of-volume-unit')){ g('#of-volume-unit').value = meta.volumeUnit; if (typeof syncNote === 'function') syncNote(); }
             if (meta.deadline){
               const dl = g('#of-deadline');
               dl.value = new Date(meta.deadline - new Date(meta.deadline).getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -5800,6 +5809,10 @@ const wrap = root.querySelector('.pl-wrap');
   /* ==================== КАЛЬКУЛЯТОР ==================== */
   const CALC_NOTE = 'Стоимость и сроки — расчётные. Итоговые менеджер озвучит после ознакомления с заявкой.';
   function openCalculator({ onResult=null, nishId='', deadline=null } = {}){
+    /* Один калькулятор за раз: восстановленное после перезагрузки окно не
+       должно дублироваться новым — иначе выражение пишется в одну копию,
+       а сумма считается по другой, и доплата за копии «теряется». */
+    document.querySelectorAll('.aw-win, .modal-mask').forEach(m => { if (m.querySelector('#cx-niche')) m.remove(); });
     /* Ставки по направлению: «с языка» и «на язык» — независимые надбавки,
        они не складываются в одну сумму. На языке перевода надбавка обычно
        выше, чем с языка оригинала. Язык вне списка включённых считается

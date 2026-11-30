@@ -4645,7 +4645,7 @@ ex.innerHTML = avatarHTML(user(), '');
     return el ? el.offsetWidth : 0;
   }
   function animateBubbleWidth(mid, prevW){
-    return; /* ширина пузыря не анимируется: реакции не должны «плыть» */
+    return; /* шириной управляет min-width и CSS-переход, а не inline width */
     if (!prevW) return;
     const el = document.querySelector('.msg[data-msg="' + mid + '"] .msg__bubble');
     if (!el) return;
@@ -4844,6 +4844,26 @@ ex.innerHTML = avatarHTML(user(), '');
         bubble.appendChild(foot);
       });
     };
+    /* Мета с реакциями должна оставаться на последней строке: если она
+       перенеслась, расширяем пузырь ровно до нужной ширины (в пределах
+       колонки) — переход min-width делает это плавно. */
+    const fitInlineTails = (box) => {
+      if (!box || !box.querySelectorAll) return;
+      box.querySelectorAll('.msg__bubble .txt > .msg__tail-inline').forEach(tail => {
+        const txt = tail.parentElement;
+        const bubble = txt && txt.closest('.msg__bubble');
+        if (!bubble) return;
+        bubble.style.minWidth = '';
+        const tr = tail.getBoundingClientRect();
+        const nr = txt.getBoundingClientRect();
+        if (!tr.width || !nr.width) return;
+        if (tr.top <= nr.top + 4) return;
+        const need = Math.ceil(nr.width + tr.width + 10);
+        const max = Math.ceil((bubble.parentElement || bubble).getBoundingClientRect().width);
+        if (need <= max + 1) bubble.style.minWidth = need + 'px';
+      });
+    };
+    window.__fitTails = fitInlineTails;
     const syncChatPads = () => {
       const cm = root.querySelector('.chat-main');
       if (!cm) return;
@@ -5645,11 +5665,11 @@ ex.innerHTML = avatarHTML(user(), '');
            получает время у правого края последней строки. Отдельная нижняя
            строка нужна только реакциям — они и меняют высоту пузыря. */
         const timeInner = `${repliesBtn}${m.edited?`<span class="msg__edited" title="${esc('Изменено ' + fmtDT(m.editedAt||m.created_at))}">изменено</span>`:''}${fmtTime(m.created_at)}${own?`<span class="ticks" title="${(m.readBy||[]).length?('Прочитано'):'Доставлено, ещё не прочитано'}"><span class="ticks__ic ${(m.readBy||[]).length>0?'on':''}">${(m.readBy||[]).length>0?icon('checks','ico-sm'):icon('check','ico-sm')}</span></span>`:''}`;
-        const inlineTime = !reactions && !fileHtml && !artifactHtml && !pollHtml;
-        /* Короткий текст: реакции и время — одной неразрывной группой в строке. */
-        const shortRow = !!reactions && !fileHtml && !artifactHtml && !pollHtml && String(m.text || '').length <= 42;
-        const oneRow = inlineTime || shortRow;
-        const timeHtml = `<span class="time${oneRow?' time--in':''}">${timeInner}</span>`;
+        /* Мета (реакции и время) живёт в конце текста: пока группа влезает,
+           она стоит на последней строке; не влезла — переносится целиком. */
+        const txtOnly = !fileHtml && !artifactHtml && !pollHtml;
+        const timeHtml = `<span class="time time--in">${timeInner}</span>`;
+        const tailHtml = `<span class="msg__tail-inline">${reactions?`<span class="msg__reactions">${reactions}</span>`:''}${timeHtml}</span>`;
         return {
           userId: m.user_id, own, daySep, created_at: m.created_at,
           html: `<div class="msg ${own?'msg--own':''}${isTail ? ' msg--tail' : ''}${chatSel.set.has(m.id) ? ' msg--sel' : ''}" data-msg="${m.id}">
@@ -5658,11 +5678,11 @@ ex.innerHTML = avatarHTML(user(), '');
               ${own?'':`<div class="who" data-av-uid="${esc(m.user_id||'')}" title="Открыть профиль" style="cursor:pointer;${whoColor?`color:${whoColor};`:''}"><span class="who__name">${esc(author.full_name)}</span>${isStaff(author.role)?`<span class="role-mark role-mark--${author.role}" title="${esc(ROLE_LABEL[author.role])}">${icon('shield','ico-sm')}</span>`:''}${c.owner_id===m.user_id?'<span class="chat-role-tag chat-role-tag--owner">владелец</span>':''}${canModerate&&ghost?' <span class="ghost-mode-note">'+icon('eye-off','ico-sm')+' невидимка</span>':''}</div>`}
               ${fwdHtml}
               ${quoteHtml}
-              <div class="txt${oneRow?' txt--time-inline':''}${shortRow?' txt--react-inline':''}">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${shortRow?`<span class="msg__tail-inline"><span class="msg__reactions">${reactions}</span>${timeHtml}</span>`:(oneRow?timeHtml:'')}</div>
+              <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?tailHtml:''}</div>
               ${fileHtml}
               ${artifactHtml}
               ${pollHtml}
-              ${oneRow?'':`<div class="msg__foot">${reactions?`<div class="msg__reactions">${reactions}</div>`:''}${timeHtml}</div>`}
+              ${txtOnly?'':`<div class="msg__foot">${reactions?`<div class="msg__reactions">${reactions}</div>`:''}${timeHtml}</div>`}
             </div>
           </div>`
         };
@@ -5812,6 +5832,7 @@ const cm = root.querySelector('.chat-main');
              паддинг встал бы 8px вместо 63px, и дата не закреплялась. */
           try { syncChatPads(); } catch(e){}
           try { fitMsgTails(box); } catch(e){}
+          try { fitInlineTails(box); } catch(e){}
           box.scrollTop = initialTarget();
           chatScrollMap[c.id] = { scrollTop: box.scrollTop, scrollHeight: box.scrollHeight };
           if (hideUntilReady) box.style.visibility = '';
@@ -5824,6 +5845,7 @@ const cm = root.querySelector('.chat-main');
               if (!box.isConnected) return;
               try { syncChatPads(); } catch(e){}
               try { fitMsgTails(box); } catch(e){}
+          try { fitInlineTails(box); } catch(e){}
             });
           }, delay));
           /* Новый чат: лента продолжает расти (контент догружается, окно только
@@ -7339,7 +7361,7 @@ const cm = root.querySelector('.chat-main');
           const pill = box.querySelector('.react-pill[data-react="' + m.id + '|' + em + '"]');
           const ids = m.reactions[em] || [];
           if (!ids.length){
-            const done = ()=>{ renderChat(); animateBubbleHeight(m.id, prevH); animateBubbleWidth(m.id, prevW); };
+            const done = ()=>{ renderChat(); setTimeout(()=>{ try { window.__fitTails && window.__fitTails(document); } catch(e){} }, 60); animateBubbleHeight(m.id, prevH); animateBubbleWidth(m.id, prevW); };
             if (pill){ pill.classList.add('react-fade'); setTimeout(done, 190); }
             else done();
             return;
@@ -7561,33 +7583,26 @@ const cm = root.querySelector('.chat-main');
            всей ленты — иначе на телефоне двойной тап мерцал и терял тап. */
         const bubble = el2.querySelector('.msg__bubble');
         if (bubble){
-          let foot = bubble.querySelector('.msg__foot');
-          if (!foot){
-            foot = document.createElement('div');
-            foot.className = 'msg__foot';
-            const t = bubble.querySelector('.txt .time--in');
-            if (t){
-              t.classList.remove('time--in');
-              const ctx = t.closest('.txt');
-              if (ctx) ctx.classList.remove('txt--time-inline');
-              foot.appendChild(t);
-            }
-            const row = document.createElement('div');
-            row.className = 'msg__reactions';
-            foot.insertBefore(row, foot.firstChild);
-            bubble.appendChild(foot);
+          /* Первая реакция встаёт в хвост строки текста, рядом с временем:
+             отдельный подвал отрывал мету от последней строки. */
+          const txt = bubble.querySelector('.txt');
+          let tail = bubble.querySelector('.txt > .msg__tail-inline');
+          if (!tail && txt){
+            txt.insertAdjacentHTML('beforeend', '<span class="msg__tail-inline"></span>');
+            tail = txt.querySelector('.msg__tail-inline');
           }
-          let row = foot.querySelector('.msg__reactions');
-          if (!row){
-            row = document.createElement('div');
+          let row = tail && tail.querySelector('.msg__reactions');
+          if (tail && !row){
+            row = document.createElement('span');
             row.className = 'msg__reactions';
-            foot.insertBefore(row, foot.firstChild);
+            tail.insertBefore(row, tail.firstChild);
           }
-          row.insertAdjacentHTML('beforeend',
+          if (row) row.insertAdjacentHTML('beforeend',
             `<button class="react-pill on react-pill--in" data-react="${mm.id}|👍" title="Реакция 👍">👍<span class="react-face">${reactionFaceHtml(arr, '👍')}</span></button>`);
           el2.classList.add('msg--reacting');
           animateBubbleHeight(mm.id, prevH);
           animateBubbleWidth(mm.id, prevW);
+          setTimeout(()=>{ try { window.__fitTails && window.__fitTails(bubble); } catch(e){} }, 40);
         } else {
           rerenderKeepScroll();
         }

@@ -851,16 +851,24 @@ function migrateCopiesAsSub(){
 }
 function migrateCopiesQty(){
   if (!S || !S.settings) return;
-  if (S.settings.copiesQtyVersion >= 1) return;
-  const ex = (((S.calcSettings || {}).extras || {}).n1) || [];
-  const print = ex.find(e => e && (e.id === 'ce-a5' || /^распечат.*копи/i.test(e.name || '')));
-  const extra = ex.find(e => e && e.id === 'ce-a6');
-  if (print){
-    if (print.extraPrice == null) print.extraPrice = extra ? Math.max(0, Number(extra.price) || 0) : 49;
-    print.multi = true;
-  }
-  S.calcSettings.extras.n1 = ex.filter(e => e && e.id !== 'ce-a6');
-  S.settings.copiesQtyVersion = 1;
+  if ((S.settings.copiesQtyVersion || 0) >= 2) return;
+  const all = (((S.calcSettings || {}).extras) || {});
+  /* Доплата за дополнительные копии нужна в любой нише: старые сохранения
+     пришли без extraPrice, и сумма тогда считалась как «копии × цена»,
+     то есть без доплаты за доп. распечатку. */
+  Object.keys(all).forEach(nid => {
+    const list = Array.isArray(all[nid]) ? all[nid] : [];
+    const extra = list.find(e => e && e.id === 'ce-a6');
+    list.forEach(e => {
+      if (!e || e.id === 'ce-a6') return;
+      const isCopy = e.id === 'ce-a5' || /копи|распечат|экземпляр/i.test(String(e.unit || '') + ' ' + String(e.name || ''));
+      if (!isCopy) return;
+      if (e.extraPrice == null) e.extraPrice = extra ? Math.max(0, Number(extra.price) || 0) : 49;
+      e.multi = true;
+    });
+    all[nid] = list.filter(e => e && e.id !== 'ce-a6');
+  });
+  S.settings.copiesQtyVersion = 2;
 }
 function migrateServiceDescriptions(){
   Object.values(S.calcServices || {}).forEach(list => {
