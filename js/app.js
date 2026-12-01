@@ -4645,7 +4645,6 @@ ex.innerHTML = avatarHTML(user(), '');
     return el ? el.offsetWidth : 0;
   }
   function animateBubbleWidth(mid, prevW){
-    return; /* шириной управляет min-width и CSS-переход, а не inline width */
     if (!prevW) return;
     const el = document.querySelector('.msg[data-msg="' + mid + '"] .msg__bubble');
     if (!el) return;
@@ -5669,7 +5668,6 @@ ex.innerHTML = avatarHTML(user(), '');
            она стоит на последней строке; не влезла — переносится целиком. */
         const txtOnly = !fileHtml && !artifactHtml && !pollHtml;
         const timeHtml = `<span class="time time--in">${timeInner}</span>`;
-        const tailHtml = `<span class="msg__tail-inline">${reactions?`<span class="msg__reactions">${reactions}</span>`:''}${timeHtml}</span>`;
         return {
           userId: m.user_id, own, daySep, created_at: m.created_at,
           html: `<div class="msg ${own?'msg--own':''}${isTail ? ' msg--tail' : ''}${chatSel.set.has(m.id) ? ' msg--sel' : ''}" data-msg="${m.id}">
@@ -5678,7 +5676,8 @@ ex.innerHTML = avatarHTML(user(), '');
               ${own?'':`<div class="who" data-av-uid="${esc(m.user_id||'')}" title="Открыть профиль" style="cursor:pointer;${whoColor?`color:${whoColor};`:''}"><span class="who__name">${esc(author.full_name)}</span>${isStaff(author.role)?`<span class="role-mark role-mark--${author.role}" title="${esc(ROLE_LABEL[author.role])}">${icon('shield','ico-sm')}</span>`:''}${c.owner_id===m.user_id?'<span class="chat-role-tag chat-role-tag--owner">владелец</span>':''}${canModerate&&ghost?' <span class="ghost-mode-note">'+icon('eye-off','ico-sm')+' невидимка</span>':''}</div>`}
               ${fwdHtml}
               ${quoteHtml}
-              <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?tailHtml:''}</div>
+              <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?timeHtml:''}</div>
+              ${txtOnly && reactions ? `<div class="msg__reactions">${reactions}</div>` : ''}
               ${fileHtml}
               ${artifactHtml}
               ${pollHtml}
@@ -7583,19 +7582,14 @@ const cm = root.querySelector('.chat-main');
            всей ленты — иначе на телефоне двойной тап мерцал и терял тап. */
         const bubble = el2.querySelector('.msg__bubble');
         if (bubble){
-          /* Первая реакция встаёт в хвост строки текста, рядом с временем:
-             отдельный подвал отрывал мету от последней строки. */
+          /* Реакции живут отдельной строкой у левого края пузыря. */
           const txt = bubble.querySelector('.txt');
-          let tail = bubble.querySelector('.txt > .msg__tail-inline');
-          if (!tail && txt){
-            txt.insertAdjacentHTML('beforeend', '<span class="msg__tail-inline"></span>');
-            tail = txt.querySelector('.msg__tail-inline');
-          }
-          let row = tail && tail.querySelector('.msg__reactions');
-          if (tail && !row){
-            row = document.createElement('span');
+          let row = bubble.querySelector(':scope > .msg__reactions');
+          if (!row){
+            row = document.createElement('div');
             row.className = 'msg__reactions';
-            tail.insertBefore(row, tail.firstChild);
+            if (txt && txt.insertAdjacentElement) txt.insertAdjacentElement('afterend', row);
+            else bubble.appendChild(row);
           }
           if (row) row.insertAdjacentHTML('beforeend',
             `<button class="react-pill on react-pill--in" data-react="${mm.id}|👍" title="Реакция 👍">👍<span class="react-face">${reactionFaceHtml(arr, '👍')}</span></button>`);
@@ -12336,7 +12330,7 @@ function initLongPress(){
   const cancel = ()=>{ clearTimeout(timer); timer = null; start = null; };
   document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
-    if (e.target.closest('input,textarea,select,[contenteditable],.chat-msgs,.cap-editor,.modal-mask,.cap-rec-bar,.cap-tools')) return;
+    if (e.target.closest('input,textarea,select,[contenteditable],.cap-editor,.modal-mask,.cap-rec-bar,.cap-tools')) return;
     /* Нажатие должно попасть в интерфейс, а не в уведомление/тост поверх него. */
     const hit = document.elementFromPoint(e.clientX, e.clientY);
     if (!hit || hit.closest('.toast,.toasts,.cookie-bar,.tour-card,.cap-privacy-pill')) return;

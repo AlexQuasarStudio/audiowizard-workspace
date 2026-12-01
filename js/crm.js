@@ -5809,10 +5809,6 @@ const wrap = root.querySelector('.pl-wrap');
   /* ==================== КАЛЬКУЛЯТОР ==================== */
   const CALC_NOTE = 'Стоимость и сроки — расчётные. Итоговые менеджер озвучит после ознакомления с заявкой.';
   function openCalculator({ onResult=null, nishId='', deadline=null } = {}){
-    /* Один калькулятор за раз: восстановленное после перезагрузки окно не
-       должно дублироваться новым — иначе выражение пишется в одну копию,
-       а сумма считается по другой, и доплата за копии «теряется». */
-    document.querySelectorAll('.aw-win, .modal-mask').forEach(m => { if (m.querySelector('#cx-niche')) m.remove(); });
     /* Ставки по направлению: «с языка» и «на язык» — независимые надбавки,
        они не складываются в одну сумму. На языке перевода надбавка обычно
        выше, чем с языка оригинала. Язык вне списка включённых считается
@@ -6516,7 +6512,7 @@ const wrap = root.querySelector('.pl-wrap');
             });
           out.forEach(o => {
             if (o.pct) o.price = 0;
-            else if (o.extraPrice != null) o.price = o.unitPrice + o.qty * o.extraPrice;
+            else if (o.extraPrice != null) o.price = o.unitPrice + Math.max(0, o.qty - 1) * o.extraPrice;
             else o.price = o.unitPrice * (o.multi ? o.qty : 1);
           });
           const svcs = [...mask.querySelectorAll('[data-sv]:checked')].map(i => {
@@ -6538,9 +6534,9 @@ const wrap = root.querySelector('.pl-wrap');
               const many = isMany(calcExtrasFor(x.nid).find(y => y && y.id === x.name));
             if (!many) return `${x.unitPrice}`;
             if (x.extraPrice != null){
-              /* Счётчик — это число ДОПОЛНИТЕЛЬНЫХ копий: 3 копии у
-                 распечатки 99 ₽ с доплатой 49 ₽ дают «99 + 3 × 49». */
-              const extra = Math.max(0, x.qty);
+              /* Счётчик — число копий: одна копия стоит 99 ₽, каждая
+                 следующая добавляет 49 ₽ («99 + 2 × 49» для трёх). */
+              const extra = Math.max(0, x.qty - 1);
               return extra ? `${x.unitPrice} + ${extra} × ${x.extraPrice}` : `${x.unitPrice}`;
             }
             const epFallback = (() => {
@@ -6549,7 +6545,7 @@ const wrap = root.querySelector('.pl-wrap');
               return d && d.extraPrice != null ? +d.extraPrice : null;
             })();
             if (epFallback != null){
-              const extra = Math.max(0, x.qty);
+              const extra = Math.max(0, x.qty - 1);
               return extra ? `${x.unitPrice} + ${extra} × ${epFallback}` : `${x.unitPrice}`;
             }
             return x.qty > 1 ? `${x.qty} × ${x.unitPrice}` : `${x.unitPrice}`;
