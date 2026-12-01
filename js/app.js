@@ -5928,7 +5928,7 @@ const cm = root.querySelector('.chat-main');
           const pa = userById(pinnedMsg.user_id);
           pbar.hidden = false;
           pbar.innerHTML = `<span class="pinned-msg-bar__ico">${icon('pin','ico-sm')}</span>
-            <span class="pinned-msg-bar__body"><b>${esc(pa?pa.full_name:'')}</b><span>${esc((pinnedMsg.text||'').slice(0,80))}</span><span class="pinned-msg-bar__date">${esc(pinDate(pinnedMsg.created_at))}</span></span>
+            <span class="pinned-msg-bar__body"><b>${esc(pa?pa.full_name:'')}</b><span>${esc((pinnedMsg.text||'').slice(0,80))}</span></span>
             ${pinnedList.length > 1 ? `<span class="pinned-msg-bar__cnt">${pinnedList.length}</span>` : ''}
             <button class="iconbtn" id="chat-pinned-x" aria-label="Открепить">${icon('x','ico-sm')}</button>`;
           /* Плашка закреплённого занимает верх: дата должна липнуть ниже неё. */
@@ -6016,7 +6016,7 @@ const cm = root.querySelector('.chat-main');
             }
             const active = best ? best.mm : pinnedList[0];
             const pa = userById(active.user_id);
-            bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span><span class="pinned-msg-bar__date">${esc(pinDate(active.created_at))}</span>`;
+            bodyEl.innerHTML = `<b>${esc(pa?pa.full_name:'')}</b><span>${esc((active.text||'').slice(0,80))}</span>`;
           };
           if (box){
             /* Перевешиваем обработчик на актуальный контейнер: после
@@ -10008,7 +10008,7 @@ const cm = root.querySelector('.chat-main');
         <h3 style="margin-bottom:6px">Промокоды и скидки</h3>
         <p class="small muted" style="margin-bottom:12px">Код, процент и условие. «Разовый» гасится после применения, «за объём» включается сам, когда часов стенограмм не меньше указанного.</p>
         <div class="tbl-wrap" style="border:0"><table class="tbl" style="min-width:0">
-          <thead><tr><th>Код</th><th>Скидка, %</th><th>Условие</th><th>От, ч</th><th>Активен</th><th></th></tr></thead>
+          <thead><tr><th>Код</th><th>Скидка, %</th><th>Условие</th><th>От, ч</th><th>Ниша</th><th>Активен</th><th></th></tr></thead>
           <tbody id="promo-rows">${promoRows()}</tbody>
         </table></div>
         <div class="row" style="gap:8px;margin-top:10px">
@@ -10027,6 +10027,10 @@ const cm = root.querySelector('.chat-main');
           <option value="volume" ${p.kind === 'volume' ? 'selected' : ''}>За объём</option>
         </select></td>
         <td><input class="input" data-pf="minHours" type="number" min="0" value="${+p.minHours || 0}" style="padding:6px 10px;width:80px"></td>
+        <td><select class="input" data-pf="nish" style="padding:6px 10px;max-width:150px">
+          <option value="" ${!p.nish ? 'selected' : ''}>Все ниши</option>
+          ${(S.niches || []).map(n => `<option value="${esc(n.id)}" ${p.nish === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}
+        </select></td>
         <td><label class="check"><input type="checkbox" data-pf="active" ${p.active !== false ? 'checked' : ''}><span class="box"><svg><use href="#i-check-c"/></svg></span></label></td>
         <td><button class="iconbtn" type="button" data-promo-del="${p.id}" title="Удалить">${icon('trash','ico-sm')}</button></td>
       </tr>`;
@@ -11062,6 +11066,7 @@ const cm = root.querySelector('.chat-main');
               percent: Math.min(90, Math.max(0, +g('percent').value || 0)),
               kind: g('kind').value === 'volume' ? 'volume' : 'once',
               minHours: Math.max(0, +g('minHours').value || 0),
+              nish: g('nish') ? String(g('nish').value || '') : '',
               active: !!g('active').checked,
               used_by: (S.settings.promos || []).find(x => x.id === tr.dataset.promo)?.used_by || []
             });
@@ -11078,7 +11083,7 @@ const cm = root.querySelector('.chat-main');
           let n = 10, code = 'NEW10';
           const taken = new Set((S.settings.promos || []).map(x => String(x.code || '').toUpperCase()));
           while (taken.has(code)){ n += 1; code = 'NEW' + n; }
-          const p = { id:'pm' + uid(), code, percent:10, kind:'once', minHours:0, active:true, used_by:[] };
+          const p = { id:'pm' + uid(), code, percent:10, kind:'once', minHours:0, nish:'', active:true, used_by:[] };
           S.settings.promos.push(p);
           const tb = el.querySelector('#promo-rows');
           if (tb){

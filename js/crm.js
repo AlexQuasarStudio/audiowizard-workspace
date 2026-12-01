@@ -2019,6 +2019,12 @@ const CRM = (() => {
             <div class="field"><label>Папка</label><select class="input" id="of-folder"><option value="">—</option></select></div>
           </div>
           <div class="field"><label>Итого, ₽ *</label><input type="number" class="input" id="of-total" min="0" value="${prefill ? prefill : (o.total||'')}" placeholder="0"></div>
+          <div class="cols-2 grid" style="gap:13px">
+            <div class="field"><label>Индивидуальная услуга <span class="tiny faint">(согласует админ)</span></label>
+              <input class="input" id="of-ind-name" placeholder="Название услуги" value="${esc((o.individual||{}).name||'')}"></div>
+            <div class="field"><label>Цена индивидуальной услуги, ₽</label>
+              <input class="input" id="of-ind-price" type="number" min="0" placeholder="0" value="${(o.individual||{}).price || ''}"></div>
+          </div>
           <div class="field"><label class="check" style="padding-top:6px"><input type="checkbox" id="of-test" ${o.is_test?'checked':''}><span class="box"><svg><use href="#i-check-c"/></svg></span><span class="small">Тестовый заказ (проверка качества, без минимума)</span></label></div>
           <div class="field"><label>Предоплата: <b id="of-prepay-val">50</b>%</label>
             <div class="seg prepay-seg" id="of-prepay-seg">
@@ -2653,6 +2659,7 @@ const CRM = (() => {
           return cleanRecord({
             order_id:sanitizeOrderId(g('#of-id').value), client_id:g('#of-client').value, client_ids:[...selClients], nish_id:g('#of-niche').value, service:g('#of-service').value, tariff:g('#of-tariff').value, volume:(+g('#of-volume').value || 0), volume_unit:(g('#of-volume-unit').value || 'min'), volume_note:(((g('#of-volume-note')||{}).value) || '').trim(), review_share: (g('#of-review-share') && g('#of-review-share').value !== '' ? Math.max(0, Math.min(100, +g('#of-review-share').value)) : undefined),
             status:g('#of-status').value, deadline:g('#of-deadline').value||null, start:g('#of-start').value||null, total:+g('#of-total').value||0, is_test:!!(g('#of-test')||{}).checked,
+            individual: (()=>{ const nm = String((g('#of-ind-name')||{}).value||'').trim(); const pr = +((g('#of-ind-price')||{}).value) || 0; return (nm || pr) ? { name:nm, price:pr, approved: !!(o.individual && o.individual.approved) } : undefined; })(),
             rush: rush.urgent, rush_pct: rush.urgent ? rush.pct : 0, rush_fee: rush.urgent ? (Number(form.calcRushFee)||0) : 0,
             managerFee: Math.max(0, Math.min(100, +g('#of-mgrfee').value || 10)),
             prepay:+g('#of-prepay').value, cert:0, need_cert:false,
@@ -2991,6 +2998,8 @@ const CRM = (() => {
             return au ? `<span class="badge badge--outline" title="Объём работы">${icon('mic','ico-sm')} ${fmtDur(au)}</span>` : ''; })()}
           ${(o.files||[]).length ? `<span class="badge badge--outline" title="Файлов в заказе">${icon('clip','ico-sm')} ${o.files.length}</span>` : ''}
           ${o.volume ? `<span class="badge badge--outline" title="Объём услуги из калькулятора">${icon('calc','ico-sm')} ${esc(String(o.volume))} ${o.volume_unit==='char'?'знаков':o.volume_unit==='char_ns'?'знаков без пробелов':o.volume_unit==='page'?'стр.':o.volume_unit==='other'?esc(o.volume_note||'другое'):'мин'}</span>` : ''}
+          ${o.individual ? `<span class="badge badge--outline" title="Индивидуальная услуга">${icon('star','ico-sm')} ${esc(o.individual.name || 'Инд. услуга')}${o.individual.price ? ' · ' + fmtMoney(o.individual.price) : ''}${o.individual.approved ? '' : ' · на согласовании'}</span>` : ''}
+          ${o.individual && !o.individual.approved && (u.role === 'admin' || u.role === 'top_manager') ? `<button type="button" class="btn btn--soft btn--sm" data-ind-ok>${icon('check-c')} Согласовать</button>` : ''}
           ${o.deadline ? `<span class="badge badge--outline" title="Дедлайн">${icon('calendar','ico-sm')} ${esc(fmtDT(o.deadline))}</span>` : ''}
           ${o.nda?'<span class="badge c-violet">NDA</span>':''}
           ${o.forbid_download?'<span class="badge c-red">Запрет скачивания</span>':''}
@@ -3049,9 +3058,21 @@ const CRM = (() => {
         : (u.role==='executor' && o.status==='work' ? `<span class="spacer"></span><button class="btn btn--primary" data-st="done">Сдать работу</button>` : ''),
       onMount: (mask, close)=>{
         mask.addEventListener('click', async e=>{
-          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del]');
+          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
           if (!t) return;
           if (t.dataset.st) { await setStatus(o, t.dataset.st); close(); refreshOrder(o); }
+          if (t.hasAttribute('data-ind-ok')){
+            o.individual = o.individual || {};
+            o.individual.approved = true;
+            o.history = o.history || [];
+            o.history.push({ t:Date.now(), txt:`Индивидуальная услуга согласована: ${o.individual.name || ''}`.trim() });
+            logAudit(`Индивидуальная услуга согласована: ${o.order_id}`, 'Заказ');
+            saveState();
+            toast('Индивидуальная услуга согласована','ok');
+            close(); refreshOrder(o);
+            setTimeout(()=>openOrderDetail(o.id), 120);
+            return;
+          }
           if ('reviewAdd' in t.dataset){ openReviewDialog(o, close); return; }
           if ('reviewDel' in t.dataset){
             const rv = (o.executors||[]).find(e=>e.is_review);
@@ -6512,7 +6533,7 @@ const wrap = root.querySelector('.pl-wrap');
             });
           out.forEach(o => {
             if (o.pct) o.price = 0;
-            else if (o.extraPrice != null) o.price = o.unitPrice + Math.max(0, o.qty - 1) * o.extraPrice;
+            else if (o.extraPrice != null) o.price = o.unitPrice + (o.qty > 1 ? o.qty : 0) * o.extraPrice;
             else o.price = o.unitPrice * (o.multi ? o.qty : 1);
           });
           const svcs = [...mask.querySelectorAll('[data-sv]:checked')].map(i => {
@@ -6534,9 +6555,9 @@ const wrap = root.querySelector('.pl-wrap');
               const many = isMany(calcExtrasFor(x.nid).find(y => y && y.id === x.name));
             if (!many) return `${x.unitPrice}`;
             if (x.extraPrice != null){
-              /* Счётчик — число копий: одна копия стоит 99 ₽, каждая
-                 следующая добавляет 49 ₽ («99 + 2 × 49» для трёх). */
-              const extra = Math.max(0, x.qty - 1);
+              /* Счётчик: 1 — одна копия за 99 ₽; больше единицы — это уже
+                 число ДОПОЛНИТЕЛЬНЫХ копий по 49 ₽ («99 + 3 × 49»). */
+              const extra = x.qty > 1 ? x.qty : 0;
               return extra ? `${x.unitPrice} + ${extra} × ${x.extraPrice}` : `${x.unitPrice}`;
             }
             const epFallback = (() => {
@@ -6545,7 +6566,7 @@ const wrap = root.querySelector('.pl-wrap');
               return d && d.extraPrice != null ? +d.extraPrice : null;
             })();
             if (epFallback != null){
-              const extra = Math.max(0, x.qty - 1);
+              const extra = x.qty > 1 ? x.qty : 0;
               return extra ? `${x.unitPrice} + ${extra} × ${epFallback}` : `${x.unitPrice}`;
             }
             return x.qty > 1 ? `${x.qty} × ${x.unitPrice}` : `${x.unitPrice}`;
@@ -6615,7 +6636,10 @@ const wrap = root.querySelector('.pl-wrap');
           const me2 = (typeof window.me === 'function' ? window.me() : null) || (typeof me === 'function' ? me() : null);
           return (me2 && me2.id) || 'anon';
         };
-        const promoList = () => (S.settings.promos || []).filter(p => promoUsableBy(p, clientIdForPromo()));
+        const promoList = () => {
+          const niche = g2('#cx-niche') ? g2('#cx-niche').value : '';
+          return (S.settings.promos || []).filter(p => promoUsableBy(p, clientIdForPromo()) && (!p.nish || p.nish === niche));
+        };
         const calcDiscount = () => {
           const hours = volumeHours();
           const code = String(g2('#cx-promo').value || '').trim().toUpperCase();
