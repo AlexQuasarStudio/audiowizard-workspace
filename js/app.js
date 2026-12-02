@@ -5637,7 +5637,7 @@ ex.innerHTML = avatarHTML(user(), '');
           ? (()=>{
               const o = S.orders.find(x=>x.order_id===m.order_ref) || S.orders.find(x=>x.id===m.order_ref);
               if (!orderVisible(o)) return `<span class="msg__artifact msg__artifact--masked"><span class="msg__artifact-ico">${icon('eye-off','ico-sm')}</span><span class="msg__artifact-txt"><b>XXXX</b><span class="small muted">заказ скрыт</span></span></span>`;
-              return `<button type="button" class="msg__artifact" data-order-ref="${esc(m.order_ref||'')}"><span class="msg__artifact-ico">${icon('orders')}</span><span class="msg__artifact-txt"><b>${esc(m.order_ref||'—')}</b><span class="small muted">${esc((clientById(o&&o.client_id)||{}).full_name||'')}${o?' · '+fmtMoney(o.total):''}</span></span></button>`;
+              return `<button type="button" class="msg__artifact" data-order-ref="${esc(m.order_ref||'')}"><span class="msg__artifact-ico">${icon('orders')}</span><span class="msg__artifact-txt"><b>${esc(m.order_ref||'—')}</b><span class="small muted">${esc((clientById(o&&o.client_id)||{}).full_name||'')}${o && !(u && u.role==='executor')?' · '+fmtMoney(o.total):''}</span></span></button>`;
             })()
           : '';
         /* Длинные сообщения обрезаем (как в WhatsApp): превью + «Показать ещё» */

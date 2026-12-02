@@ -720,7 +720,7 @@ const CRM = (() => {
      менять состояние раздела на странице. Ключ — сам контейнер root. */
   const oFilterFor = (root)=>{
     if (root && root.closest && root.closest('.aw-win')){
-      if (!root.__oFilter) root.__oFilter = { q:'', statuses:new Set(), niche:'', project:'', manager:'', archived:false, dateFrom:'', dateTo:'', sortKey:'start_date', sortDir:1 };
+      if (!root.__oFilter) root.__oFilter = { q:'', statuses:new Set(), niche:'', project:'', manager:'', archived:false, dateFrom:'', dateTo:'', sortKey:'start_date', sortDir:1, pool:false };
       return root.__oFilter;
     }
     return ofilter;
@@ -750,6 +750,7 @@ const CRM = (() => {
         if (ofilter.archived && o.status !== 'archived') return false;
         if (ofilter.manager && o.manager_id !== ofilter.manager) return false;
         if (ofilter.statuses.size && !ofilter.statuses.has(o.status)) return false;
+        if (ofilter.pool && !(o.pool && !(o.executors||[]).length)) return false;
         /* Долги: выполненные заказы, где не закрыты доли исполнителей/менеджеров */
         if (ofilter.debt && !(window.Finance && Finance.hasDebt(o))) return false;
         if (ofilter.niche && o.nish_id !== ofilter.niche) return false;
@@ -830,9 +831,10 @@ const CRM = (() => {
         <td data-l="✓">${staff||u.role==='client'?`<input type="checkbox" class="row-sel" value="${o.id}" ${sel.has(o.id)?'checked':''} aria-label="Выбрать ${o.order_id}">`:''}</td>
         <td class="o-head" data-l="">
           <span class="order-id" data-copy="#${o.order_id}" title="Скопировать номер #${o.order_id}">${o.order_id}</span>
+          ${o.pool && !(o.executors||[]).length ? '<span class="badge c-yellow" title="Заказ без исполнителей">пул</span>' : ''}
           ${rushMark(o)}
           <span class="cell-main o-ell" title="${esc(clList.map(x=>x.full_name).join(', '))}">${esc(clList.map(x=>x.full_name).join(', ')||'—')}</span>
-          <span class="o-head-total">${fmtMoney(o.total)}</span>
+          <span class="o-head-total">${staff?fmtMoney(o.total):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</span>
           <svg class="ico ico-sm o-head-arrow"><use href="#i-chev-r"/></svg>
         </td>
         <td data-l="Заказ" class="o-main">
@@ -844,7 +846,7 @@ const CRM = (() => {
         <td data-l="Исполнители" class="o-ex" data-inline="executors">${exShow.length ? `<span class="ex-stack" title="${esc(exTitle)}">${exShow.map(e=>avatarHTML(e,'avatar--sm ex-av')).join('')}${exRest>0?`<span class="ex-more">+${exRest}</span>`:''}</span>` : '<span class="faint">—</span>'}</td>
         <td data-l="Начало" class="deadline-cell" data-inline="start">${start?fmtDT(start):'—'}</td>
         <td data-l="Дедлайн" class="deadline-cell ${dlCls}" data-inline="deadline">${dl?fmtDT(dl):'—'}</td>
-        <td data-l="Итого" class="pay-cell" data-inline="total">${fmtMoney(o.total)}${debtMark(o)}</td>
+        <td data-l="Итого" class="pay-cell" data-inline="total">${staff?fmtMoney(o.total)+debtMark(o):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</td>
         <td data-l="Статус" data-inline="status">${statusChip(o.status)}</td>
         <td data-l="" class="o-act">${staff?`<button class="iconbtn row-menu" data-oid="${o.id}" title="Действия">${icon('more')}</button>`:''}</td>
       </tr>`;
@@ -861,7 +863,7 @@ const CRM = (() => {
          Даже при большом списке строки подставляются сразу (порциями для плавности). */
       root.innerHTML = `
         <div class="page-head">
-          <div><h2>Заказы</h2><div class="sub" id="o-count">Всего заказов: ${noDemo(S.orders).filter(o => ofilter.archived ? o.status === 'archived' : o.status !== 'archived').length} · на сумму ${fmtMoney(noDemo(S.orders).filter(o => ofilter.archived ? o.status === 'archived' : o.status !== 'archived').reduce((a,o)=>a+o.total,0))}</div></div>
+          <div><h2>Заказы</h2><div class="sub" id="o-count">Всего заказов: ${noDemo(S.orders).filter(o => ofilter.archived ? o.status === 'archived' : o.status !== 'archived').length}${staff?` · на сумму ${fmtMoney(noDemo(S.orders).filter(o => ofilter.archived ? o.status === 'archived' : o.status !== 'archived').reduce((a,o)=>a+o.total,0))}`:''}</div></div>
           <div class="page-actions">
             <div class="seg view-seg" id="o-view">
               <button data-view="table" class="${cardsView?'':'on'}" title="Таблица" aria-label="Таблица">${icon('table','ico-sm')}</button>
@@ -907,6 +909,7 @@ const CRM = (() => {
           <div class="chips" id="f-status">
             ${Object.entries(STATUS_META).filter(([st])=>st!=='archived'||ofilter.archived).map(([st,m])=>`<span class="chip ${ofilter.statuses.has(st)?'on':''}" data-st="${st}">${m.label}</span>`).join('')}
             <span class="chip chip--debt ${ofilter.debt?'on':''}" id="f-debt" title="Выполненные заказы с неоплаченными долями">${icon('card','ico-sm')} Долги</span>
+            ${u.role==='executor'?`<span class="chip ${ofilter.pool?'on':''}" id="f-pool" title="Заказы без исполнителей — можно взять в работу">${icon('orders','ico-sm')} Пул</span>`:''}
           </div>
         </div>
         ${staff?debtSummaryHTML():''}
@@ -934,7 +937,7 @@ const CRM = (() => {
       if (!el) return;
       const base = totalBase();
       el.textContent = list.length
-        ? `Всего заказов: ${base.length} · на сумму ${fmtMoney(base.reduce((a,o)=>a+o.total,0))} · показано ${Math.min(shown, list.length)} из ${list.length}`
+        ? `Всего заказов: ${base.length}${staff?` · на сумму ${fmtMoney(base.reduce((a,o)=>a+o.total,0))}`:''} · показано ${Math.min(shown, list.length)} из ${list.length}`
         : 'Заказов пока нет';
     }
 
@@ -1003,7 +1006,7 @@ const CRM = (() => {
           <span class="${dlCls}" title="Дедлайн" data-inline="deadline">${icon('calendar','ico-sm')} ${dl?fmtDT(dl):'—'}</span>
           <span title="Исполнители">${exShow.length?icon('users','ico-sm')+' '+exShow.length+(exRest?`+${exRest}`:''):''}</span>
         </div>
-        <div class="o-card__foot"><span class="o-card__sum"><b class="mono" data-inline="total">${fmtMoney(o.total)}</b>${debtMark(o)}</span>
+        <div class="o-card__foot"><span class="o-card__sum"><b class="mono" data-inline="total">${staff?fmtMoney(o.total):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</b>${staff?debtMark(o):''}</span>
           <span class="o-card__audio">${orderTotalAudio(o)?icon('play','ico-sm')+' '+fmtDur(orderTotalAudio(o)):''}</span>
         </div>
       </div>`;
@@ -1118,7 +1121,7 @@ const CRM = (() => {
       if (!n){ setBulk(host, ''); return; }
       const osum = [...sel].reduce((acc,id) => { const o = S.orders.find(x => x.id === id); return acc + (o ? o.total : 0); }, 0);
       setBulk(host, `<div class="card card-pad row wrap" style="padding:10px 14px;margin-bottom:12px;border-color:var(--accent)">
-          <b>Выбрано: ${n} · на сумму ${fmtMoney(osum)}</b><span class="spacer"></span>
+          <b>Выбрано: ${n}${staff?` · на сумму ${fmtMoney(osum)}`:''}</b><span class="spacer"></span>
           <button class="btn btn--ghost btn--sm" data-bulk="copy">${icon('copy')} Номера</button>
           <button class="btn btn--ghost btn--sm" data-bulk="status">${icon('refresh')} Статус</button>
           ${staff?'<button class="btn btn--ghost btn--sm" data-bulk="pay">'+icon('card')+' Оплатить</button>':''}
@@ -1198,6 +1201,12 @@ const CRM = (() => {
       fdebt && fdebt.addEventListener('click', () => {
         ofilter.debt = !ofilter.debt;
         fdebt.classList.toggle('on', ofilter.debt);
+        animateFilterChange(root, () => render(false));
+      });
+      const fpool = root.querySelector('#f-pool');
+      if (fpool) fpool.addEventListener('click', () => {
+        ofilter.pool = !ofilter.pool;
+        fpool.classList.toggle('on', ofilter.pool);
         animateFilterChange(root, () => render(false));
       });
       $$('#f-status .chip', root).forEach(ch => ch.addEventListener('click', () => {
@@ -2987,9 +2996,9 @@ const CRM = (() => {
     const paid = o.paid_amount||0, rest = Math.max(0, o.total-paid), pct = Math.round(paid/(o.total||1)*100);
 
     const paymentBlock = u.role==='executor'
-      ? `<div class="card card-pad"><b class="small">Оплата</b><div class="row" style="margin-top:8px"><span class="badge ${paid>=o.total?'c-green':'c-yellow'}"><span class="dot"></span>${paid>=o.total?'Оплачено':'Не оплачено'}</span>${o.nda?'<span class="badge c-violet">NDA подписан</span>':''}</div><p class="small faint" style="margin-top:8px">Детализация платежей недоступна исполнителю</p></div>`
+      ? `<div class="card card-pad"><b class="small">Оплата</b><div class="row" style="margin-top:8px"><span class="badge ${paid>=o.total?'c-green':'c-yellow'}"><span class="dot"></span>${paid>=o.total?'Оплачено':'Не оплачено'}</span>${o.nda?'<span class="badge c-violet">NDA подписан</span>':''}</div><p class="small" style="margin-top:8px">Ваша доля: <b>${(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</b> <span class="faint">· детализация платежей недоступна исполнителю</span></p></div>`
       : `<div class="card card-pad"><b class="small">Оплата заказа</b>
-          <div class="row row--between small" style="margin:10px 0 6px"><span class="muted">Оплачено</span><b>${fmtMoney(paid)} из ${fmtMoney(o.total)}</b></div>
+          ${staff?`<div class="row row--between small" style="margin:10px 0 6px"><span class="muted">Оплачено</span><b>${fmtMoney(paid)} из ${fmtMoney(o.total)}</b></div>`:`<div class="row row--between small" style="margin:10px 0 6px"><span class="muted">Ваша доля</span><b>${(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</b></div>`}
           <div class="progress ${pct>=100?'progress--green':''}"><span style="width:${pct}%"></span></div>
           <div class="row row--between small" style="margin-top:8px"><span class="muted">Остаток</span><b>${fmtMoney(rest)} · ${pct}%</b></div>
           ${staff&&paid<o.total?`<button class="btn btn--ghost btn--sm btn--block" data-pay-client style="margin-top:12px">${icon('card')} Отметить платёж</button>`:''}
@@ -3072,6 +3081,7 @@ const CRM = (() => {
                 ${o.history.slice().reverse().map(h=>`<div class="row" style="gap:8px"><span class="dot" style="background:var(--accent);flex:none;margin-top:5px"></span><span><b>${esc(h.txt)}</b><br><span class="faint" style="font-size:11px">${fmtDT(h.t)}</span></span></div>`).join('')}
               </div>
             </div>
+            ${(u.role==='executor' && (o.pool || o.status==='waiting') && !(o.executors||[]).some(e=>e.uid===u.id))?`<button class="btn btn--primary btn--block" data-take-oid>${icon('check-c')} Взять в работу</button>`:''}
             <button class="btn btn--primary btn--block" data-order-chat>${icon('chats')} Чат по заказу</button>
             <button class="btn btn--ghost btn--block" data-ticket>${icon('tickets')} Сообщить о проблеме</button>
           </div>
@@ -3085,7 +3095,7 @@ const CRM = (() => {
         : (u.role==='executor' && o.status==='work' ? `<span class="spacer"></span><button class="btn btn--primary" data-st="done">Сдать работу</button>` : ''),
       onMount: (mask, close)=>{
         mask.addEventListener('click', async e=>{
-          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
+          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-order-chat],[data-take-oid],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
           if (!t) return;
           if (t.dataset.st) { await setStatus(o, t.dataset.st); close(); refreshOrder(o); }
           if (t.hasAttribute('data-ind-ok')){
@@ -3162,6 +3172,7 @@ const CRM = (() => {
             showDownloadGuard(o, o.files[+t.dataset.dl]);
           }
           if ('ticket' in t.dataset){ close(); CRM.openTicket(o.order_id); }
+          if (t.hasAttribute('data-take-oid')){ close(); takeOrder(o); return; }
           if ('orderChat' in t.dataset){ close(); ensureOrderChat(o); }
           if ('edit' in t.dataset){ close(); openOrderForm(o.id); }
           if ('del' in t.dataset){ await deleteOrder(o); close(); refreshOrder(o); }
