@@ -1704,6 +1704,26 @@ const CRM = (() => {
     contextMenu(x, y, items.filter(Boolean), anchor);
   }
 
+  /* Автозабор из пула — только по собственной настройке исполнителя:
+     специализация совпадает, он «Работает» и менее загружен. */
+  function autoTakeFromPool(o){
+    /* Специализации привязаны к нишам через S.specializations — как в подборе. */
+    const specOf = new Set((S.specializations || []).filter(s => s.nish_id === o.nish_id).map(s => s.name));
+    const fits = u => specOf.size > 0 && ((u.ext||{}).specializations || []).some(s => specOf.has(s));
+    const cand = S.users.filter(u => u.role === 'executor' && (u.ext||{}).autoTake === true
+      && (u.ext||{}).workStatus !== 'not_working' && fits(u));
+    if (!cand.length) return false;
+    const busy = u => S.orders.filter(x => (x.executors||[]).some(e => e.uid === u.id) && ['new','waiting','work','revision'].includes(x.status)).length;
+    cand.sort((a,b) => busy(a) - busy(b));
+    const u = cand[0];
+    o.executors = [{ uid: u.id, amount: 0, is_paid: false, taken_at: Date.now(), auto: true }];
+    o.pool = false;
+    o.status = 'work';
+    o.history = o.history || [];
+    o.history.push({ t: Date.now(), txt: `Автозабор из пула: ${u.full_name}` });
+    return true;
+  }
+
   /* Исполнитель берёт заказ из «В ожидании»: попадает в состав и заказ
      уходит в работу. Ставку исполнителю проставляет менеджер. */
   function takeOrder(o){
@@ -2749,12 +2769,6 @@ const CRM = (() => {
             start_date: c.start ? new Date(c.start).getTime() : (o.order_date || Date.now()),
             audio: form.files.reduce((a,f)=>a+(f.duration||0),0)
           });
-          /* Без исполнителей заказ попадает в общий пул: его видят свободные
-             исполнители и могут «Взять в работу». Если включена автораздача —
-             система сама назначает подходящего. */
-          if (!o.executors || !o.executors.length){
-            o.pool = true;
-          } else o.pool = false;
           /* Правка оплаченного заказа меняет баланс ровно на дельту доли:
              увеличили — баланс и долг растут; уменьшили — баланс падает,
              paid подрезается. Переплата сверх баланса фиксируется в истории
@@ -2792,6 +2806,12 @@ const CRM = (() => {
             if (over > 0) adjustments.push(`${nm}: paid подрезан до ${fmtMoney(paid)} (переплата ${fmtMoney(over)})`);
             return { ...e, paid, is_paid: amt > 0 && paid >= amt };
           });
+          /* Пул и автозабор — после окончательного состава исполнителей:
+             иначе Object.assign формы затирал назначенного. */
+          if (!o.executors.length){
+            o.pool = true;
+            autoTakeFromPool(o);
+          } else o.pool = false;
           /* Исполнитель убран из заказа — снимаем и его начисление. */
           if (wasAccrued){
             prevExecs.forEach(old => {

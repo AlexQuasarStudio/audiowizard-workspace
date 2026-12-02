@@ -9844,6 +9844,11 @@ const cm = root.querySelector('.chat-main');
         <div class="field" style="margin-top:12px"><label>О себе</label><textarea class="input" id="pf-about">${esc(u2.about||'')}</textarea></div>
         <div class="row row--between" style="margin-top:12px"><b class="small">Рабочий статус</b>
           <div class="seg" id="pf-ws"><button data-w="working" class="${u2.ext&&u2.ext.workStatus==='not_working'?'':'on'}">Работаю</button><button data-w="not_working" class="${u2.ext&&u2.ext.workStatus==='not_working'?'on':''}">Не работаю</button></div></div>
+        ${u2.role==='executor'?`<div class="row row--between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <div><b class="small">Брать заказы из пула автоматически</b>
+            <div class="small faint">Новые заказы без исполнителей по вашим специализациям будут сразу назначаться вам, пока вы «Работаете». Это ваше согласие: без него никто не назначает вас принудительно.</div></div>
+          <label class="switch" title="Автозабор из пула"><input type="checkbox" id="pf-auto-take" ${u2.ext&&u2.ext.autoTake?'checked':''}><span class="tr"></span></label>
+        </div>`:''}
         <div class="row row--between" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
           <div><b class="small">Скрывать баланс</b>
             <div class="small faint">Показывать суммы как •••• в шапке, меню и снимках экрана.</div></div>
@@ -11450,6 +11455,14 @@ const cm = root.querySelector('.chat-main');
           logAudit(`Рабочий статус: ${u.full_name} → ${b.dataset.w==='working'?'Работаю':'Не работаю'}`, 'Профиль');
           saveState(); renderSec(); updateSideAvatar();
         });
+        const at = $('#pf-auto-take', el);
+        if (at) at.onchange = ()=>{
+          u.ext = u.ext || {};
+          u.ext.autoTake = !!at.checked;
+          logAudit(`Автозабор из пула: ${u.full_name} → ${at.checked?'включён':'выключен'}`, 'Профиль');
+          saveState();
+          toast(at.checked ? 'Автозабор включён — заказы по вашим специализациям будете получать сразу' : 'Автозабор выключен', 'ok');
+        };
       }
       if (sec==='look'){
         const markSel = () => {
