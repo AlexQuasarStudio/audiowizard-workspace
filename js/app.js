@@ -5502,7 +5502,7 @@ ex.innerHTML = avatarHTML(user(), '');
           /* Sticky отсчитывается от контентной части: верхний паддинг ленты
              (66px) уже сдвигает дату, поэтому из смещения его вычитаем. */
           const padTop = parseFloat(getComputedStyle(box).paddingTop) || 0;
-          box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top - padTop)) + 'px');
+          box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top - padTop) + 6) + 'px');
         } else if (pinBar){
           box.style.setProperty('--pin-off', '0px');
         }
