@@ -4697,6 +4697,34 @@ ex.innerHTML = avatarHTML(user(), '');
     el.style.height = nextH + 'px';
     setTimeout(() => { el.style.height = ''; el.style.transition = ''; el.style.overflow = ''; }, 230);
   }
+  /* Пилюли реакций перестраиваются по убыванию с плавным переездом (FLIP):
+     при смене количества они не перескакивают рывком, а съезжают на место. */
+  function sortReactionRow(row, model){
+    if (!row || !model) return;
+    const pills = [...row.querySelectorAll('.react-pill')];
+    if (pills.length < 2) return;
+    const countOf = p => {
+      const em = String(p.dataset.react || '').split('|')[1];
+      return (((model || {}).reactions || {})[em] || []).length;
+    };
+    const before = new Map(pills.map(p => [p, p.getBoundingClientRect()]));
+    const sorted = [...pills].sort((a,b) => countOf(b) - countOf(a));
+    if (pills.every((p,i) => p === sorted[i])) return;
+    sorted.forEach(p => row.appendChild(p));
+    sorted.forEach(p => {
+      const old = before.get(p); if (!old) return;
+      const now = p.getBoundingClientRect();
+      const dx = old.left - now.left, dy = old.top - now.top;
+      if (!dx && !dy) return;
+      p.style.transition = 'none';
+      p.style.transform = `translate(${dx}px,${dy}px)`;
+      requestAnimationFrame(()=>{
+        p.style.transition = 'transform .22s var(--ease)';
+        p.style.transform = '';
+        p.addEventListener('transitionend', ()=>{ p.style.transition=''; p.style.transform=''; }, { once:true });
+      });
+    });
+  }
   function patchReactionPill(pill, ids, em){
     if (!pill) return;
     const face = pill.querySelector('.react-face');
@@ -5937,8 +5965,10 @@ const cm = root.querySelector('.chat-main');
         return d.toLocaleDateString('ru-RU', { day:'2-digit', month:'short' }) + ', ' +
           d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
       };
+      /* Листаем от нижнего к верхнему: сначала сообщение ниже в ленте (новее),
+         затем — выше (старее), как список закреплённых в ТГ. */
       const pinnedList = msgs.filter(mm => mm.pinned)
-        .sort((a,b) => (b.pinned_at || b.created_at) - (a.pinned_at || a.created_at));
+        .sort((a,b) => (b.created_at||0) - (a.created_at||0));
       const pinnedMsg = pinnedList[0] || null;
       const pbar = $('#chat-pinned', root);
       if (pbar){
@@ -7284,6 +7314,7 @@ const cm = root.querySelector('.chat-main');
             }, 190);
           } else {
             patchReactionPill(rBtn, ids, em);
+            sortReactionRow(rBtn.closest('.msg__reactions'), m);
             rBtn.classList.toggle('on', ids.includes(u.id));
             animateBubbleWidth(mid, prevW);
           }
@@ -7397,6 +7428,7 @@ const cm = root.querySelector('.chat-main');
             /* Лицо реакции меняется внутри границ пилюли, поэтому пузырь
                не пересчитывает ширину и не «дёргается» на каждый клик. */
             patchReactionPill(pill, ids, em);
+            sortReactionRow(pill.closest('.msg__reactions'), m);
             pill.classList.toggle('on', ids.includes(u.id));
           } else {
             renderChat();
@@ -7588,6 +7620,7 @@ const cm = root.querySelector('.chat-main');
       const pill = el2.querySelector('.react-pill[data-react="' + mm.id + '|👍"]');
       if (arr.length && pill){
         patchReactionPill(pill, arr, '👍');
+        sortReactionRow(pill.closest('.msg__reactions'), mm);
         pill.classList.toggle('on', arr.includes(u.id));
         animateBubbleWidth(mm.id, prevW);
       } else if (!arr.length && pill){
