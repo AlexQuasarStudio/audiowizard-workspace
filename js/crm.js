@@ -6555,7 +6555,10 @@ const wrap = root.querySelector('.pl-wrap');
             const def = exDef(p[0], p[1]);
             const altDef = (((S.calcSettings || {}).extras || {})[p[0]]) || [];
             const svcDef = (S.calcServices[p[0]] || []).find(y => y && y.id === p[1]) || altDef.find(y => y && y.id === p[1]) || {};
-            const rawExtra = def.extraPrice != null ? def.extraPrice : svcDef.extraPrice;
+            const copyLike = /копи|распечат|экземпляр/i.test(String(def.unit || svcDef.unit || '') + ' ' + String(def.name || svcDef.name || ''));
+            const rawExtra = (def.extraPrice != null ? def.extraPrice : svcDef.extraPrice) != null
+              ? (def.extraPrice != null ? def.extraPrice : svcDef.extraPrice)
+              : (copyLike ? 49 : null);
             const base = { kind:'ex', nid:p[0], name:p[1], unitPrice:+p[2] || 0, price:0, pct:+p[3] || 0, qty:1, parent:def.parent || '', extraPrice: rawExtra == null ? null : Math.max(0, +rawExtra || 0) };
             out.push({ ...base, multi:isMany(def), qty:Math.max(1, Math.round(+i.dataset.qty || 1)) });
           });
@@ -6565,9 +6568,10 @@ const wrap = root.querySelector('.pl-wrap');
             .forEach(e => {
               if (!out.some(o => o.name === e.parent)) return;
               const own = mask.querySelector(`[data-ex^="${g2('#cx-niche').value}|${e.id}|"]`);
+              const copyKid = /копи|распечат|экземпляр/i.test(String(e.unit || '') + ' ' + String(e.name || ''));
               out.push({ kind:'ex', nid:g2('#cx-niche').value, name:e.id, unitPrice:Number(e.price)||0, price:0,
                 pct:Number(e.pct)||0, qty:Math.max(1, Math.round(+(own && own.dataset.qty) || 1)),
-                parent:e.parent, multi:isMany(e) });
+                parent:e.parent, multi:isMany(e), extraPrice: e.extraPrice != null ? Math.max(0, +e.extraPrice || 0) : (copyKid ? 49 : null) });
             });
           out.forEach(o => {
             if (o.pct) o.price = 0;
