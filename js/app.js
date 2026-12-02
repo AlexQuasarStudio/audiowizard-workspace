@@ -5962,6 +5962,7 @@ const cm = root.querySelector('.chat-main');
           }
           if (window.__pinnedShownId !== pinnedMsg.id){
             window.__pinnedShownId = pinnedMsg.id;
+            window.__pinCycle = 0;
             pbar.classList.add('pin-in');
             setTimeout(()=>{ try { pbar.classList.remove('pin-in'); } catch(e){} }, 220);
           }
@@ -5977,7 +5978,8 @@ const cm = root.querySelector('.chat-main');
           pbar.onclick = (ev)=>{
             if (ev.target.closest('#chat-pinned-x')) return;
             if (!pinnedList.length) return;
-            const idx = (window.__pinCycle || 0) % pinnedList.length;
+            /* Первый клик показывает СЛЕДУЮЩЕЕ закреплённое, а не то же. */
+            const idx = ((window.__pinCycle || 0) + (pinnedList.length > 1 ? 1 : 0)) % pinnedList.length;
             const mm = pinnedList[idx];
             const t = box && box.querySelector('.msg[data-msg="' + mm.id + '"]');
             if (t){
@@ -5985,7 +5987,13 @@ const cm = root.querySelector('.chat-main');
               t.classList.add('msg--flash');
               setTimeout(()=>{ try { t.classList.remove('msg--flash'); } catch(e){} }, 1300);
             }
-            window.__pinCycle = idx + 1;
+            /* Плашка показывает то закреплённое, к которому пролистали. */
+            const bodyEl2 = pbar.querySelector('.pinned-msg-bar__body');
+            if (bodyEl2){
+              const pa2 = userById(mm.user_id);
+              bodyEl2.innerHTML = `<b>${esc(pa2?pa2.full_name:'')}</b><span>${esc((mm.text||'').slice(0,80))}</span>`;
+            }
+            window.__pinCycle = idx;
           };
           pbar.oncontextmenu = (ev)=>{
             ev.preventDefault();
@@ -6016,7 +6024,9 @@ const cm = root.querySelector('.chat-main');
                (верхняя граница не важна, важно, что оно уже в кадре). */
             const bTop = b.getBoundingClientRect().top;
             const yOf = el => el.getBoundingClientRect().top - bTop + b.scrollTop;
-            const edge = b.scrollTop + b.clientHeight - 24;
+            /* Активное — последнее закреплённое, чей верх уже ушёл выше
+               края ленты: при прокрутке плашка меняется вслед за ним. */
+            const edge = b.scrollTop + 8;
             let best = null;
             pinnedList.forEach(mm => {
               const el = b.querySelector('.msg[data-msg="' + mm.id + '"]');
