@@ -5667,6 +5667,9 @@ ex.innerHTML = avatarHTML(user(), '');
         /* Мета (реакции и время) живёт в конце текста: пока группа влезает,
            она стоит на последней строке; не влезла — переносится целиком. */
         const txtOnly = !fileHtml && !artifactHtml && !pollHtml;
+        /* Реакции живут в одной строке с метой (временем): время — у правого
+           края, пилюли — слева от него. У голосовых и файлов — подвал снизу. */
+        const reactInline = reactions ? `<span class="msg__reactions msg__reactions--inline">${reactions}</span>` : '';
         const timeHtml = `<span class="time time--in">${timeInner}</span>`;
         return {
           userId: m.user_id, own, daySep, created_at: m.created_at,
@@ -5676,8 +5679,7 @@ ex.innerHTML = avatarHTML(user(), '');
               ${own?'':`<div class="who" data-av-uid="${esc(m.user_id||'')}" title="Открыть профиль" style="cursor:pointer;${whoColor?`color:${whoColor};`:''}"><span class="who__name">${esc(author.full_name)}</span>${isStaff(author.role)?`<span class="role-mark role-mark--${author.role}" title="${esc(ROLE_LABEL[author.role])}">${icon('shield','ico-sm')}</span>`:''}${c.owner_id===m.user_id?'<span class="chat-role-tag chat-role-tag--owner">владелец</span>':''}${canModerate&&ghost?' <span class="ghost-mode-note">'+icon('eye-off','ico-sm')+' невидимка</span>':''}</div>`}
               ${fwdHtml}
               ${quoteHtml}
-              <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?timeHtml:''}</div>
-              ${txtOnly && reactions ? `<div class="msg__reactions">${reactions}</div>` : ''}
+              <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?(timeHtml+reactInline):''}</div>
               ${fileHtml}
               ${artifactHtml}
               ${pollHtml}
