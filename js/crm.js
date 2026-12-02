@@ -1720,26 +1720,6 @@ const CRM = (() => {
     if (typeof render === 'function') render();
   }
 
-  /* Автораздача: наименее загруженный исполнитель, чья специализация
-     подходит нише. Доля — по общей ставке из финансов, иначе 40%. */
-  function autoDistributeOrder(o){
-    const nish = String(nicheName(o.nish_id) || '').toLowerCase();
-    const exs = S.users.filter(u => u.role === 'executor' && !((u.ext||{}).status === 'blocked'));
-    if (!exs.length) return;
-    const busy = u => S.orders.filter(x => (x.executors||[]).some(e => e.uid === u.id) && ['new','waiting','work','revision'].includes(x.status)).length;
-    const fits = u => ((u.ext||{}).specializations || []).some(s => {
-      const t = String(s).toLowerCase();
-      return t && (nish.includes(t) || t.includes(nish));
-    }) ? 0 : 1;
-    exs.sort((a,b) => (busy(a) * 2 + fits(a)) - (busy(b) * 2 + fits(b)));
-    const u = exs[0];
-    const share = +((S.settings.finance || {}).executorShare) || 40;
-    o.executors = [{ uid: u.id, amount: Math.round((o.total || 0) * share / 100), is_paid: false, taken_at: Date.now(), assigned: 'auto' }];
-    o.status = o.status === 'new' ? 'waiting' : o.status;
-    o.history = o.history || [];
-    o.history.push({ t: Date.now(), txt: `Автораздача: ${u.full_name}` });
-  }
-
   /* Сдача работы: заказ уходит на проверку менеджеру, а не сразу в «Выполнено». */
   function submitOrder(o){
     const u = me(); if (!u) return;
@@ -2774,7 +2754,6 @@ const CRM = (() => {
              система сама назначает подходящего. */
           if (!o.executors || !o.executors.length){
             o.pool = true;
-            if (S.settings.autoDistribute) autoDistributeOrder(o);
           } else o.pool = false;
           /* Правка оплаченного заказа меняет баланс ровно на дельту доли:
              увеличили — баланс и долг растут; уменьшили — баланс падает,

@@ -1496,17 +1496,19 @@ const QUICK_BY_ROLE = {
     <path d="M72 190v4M108 190v4" fill="none"/>
   </g>
   </svg>`;
+    const mascotHuman = n => (window.MASCOT_HUMAN_SVG && window.MASCOT_HUMAN_SVG[n])
+      || `<img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-${n}.svg" alt="">`;
     function mascotsHTML(cls=''){
     return `<div class="welcome-mascots ${cls}" aria-hidden="true">
       <div class="welcome-mascots__side welcome-mascots__side--left">
-        <img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-1.svg" alt="">
-        <img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-3.svg" alt="">
-        <img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-4.svg" alt="">
+        ${mascotHuman(1)}
+        ${mascotHuman(3)}
+        ${mascotHuman(4)}
       </div>
       <span class="welcome-mascot welcome-mascot--robot mascot-art">${MASCOT_ROBOT_SVG}</span>
       <div class="welcome-mascots__side welcome-mascots__side--right">
-        <img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-5.svg" alt="">
-        <img class="welcome-mascot welcome-mascot--human" src="assets/mascot-human-2.svg" alt="">
+        ${mascotHuman(5)}
+        ${mascotHuman(2)}
       </div>
     </div>`;
   }
@@ -10017,10 +10019,6 @@ const cm = root.querySelector('.chat-main');
           <button class="btn btn--ghost btn--sm" id="promo-add" type="button">${icon('plus')} Промокод</button>
           <button class="btn btn--primary btn--sm" id="promo-save" type="button">${icon('check-c')} Сохранить промокоды</button>
         </div>
-        <label class="row small" style="gap:8px;margin-top:12px;align-items:center;cursor:pointer">
-          <input type="checkbox" id="set-auto-distribute" ${S.settings.autoDistribute ? 'checked' : ''}>
-          Автораздача новых заказов между исполнителями
-        </label>
       </div>`;
     }
     /* Строки промокодов: одна разметка для рендера и добавления новой. */
@@ -11043,8 +11041,6 @@ const cm = root.querySelector('.chat-main');
         if (inp) setTimeout(()=>inp.focus(), 30);
       };
       el.addEventListener('click', e=>{
-        const adT = e.target.closest('#set-auto-distribute');
-        if (adT){ S.settings.autoDistribute = !!adT.checked; saveState(); toast(adT.checked ? 'Автораздача включена' : 'Автораздача выключена','ok'); return; }
         const esub = e.target.closest('[data-esub-add]');
         if (esub){ addExtraSubRow(esub.dataset.esubAdd); return; }
         const exDel = e.target.closest('[data-extra-del]');

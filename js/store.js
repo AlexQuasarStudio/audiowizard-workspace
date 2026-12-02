@@ -694,7 +694,6 @@ function migrateStaffBalances(){
 function migrateFinance(){
   if (!S.settings) S.settings = {};
   S.settings.finance = Object.assign({ adminMargin:25, managerFee:10, executorShare:40, payoutCommission:4, minOrderTotal:500, minExecutorPay:200, reviewFee:10 }, S.settings.finance || {});
-  if (S.settings.autoDistribute === undefined) S.settings.autoDistribute = false;
   /* Старые сохранения держали прежний дефолт 5% — поднимаем до 10%,
      если пользователь явно не менял значение (метка версии дефолтов). */
   if (S.settings.finance._defaultsVersion !== 2){
