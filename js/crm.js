@@ -6575,7 +6575,7 @@ const wrap = root.querySelector('.pl-wrap');
             });
           out.forEach(o => {
             if (o.pct) o.price = 0;
-            else if (o.extraPrice != null) o.price = o.unitPrice + (o.qty > 1 ? o.qty : 0) * o.extraPrice;
+            else if (o.extraPrice != null) o.price = o.unitPrice + Math.max(0, o.qty - 1) * o.extraPrice;
             else o.price = o.unitPrice * (o.multi ? o.qty : 1);
           });
           const svcs = [...mask.querySelectorAll('[data-sv]:checked')].map(i => {
@@ -6599,7 +6599,7 @@ const wrap = root.querySelector('.pl-wrap');
             if (x.extraPrice != null){
               /* Счётчик: 1 — одна копия за 99 ₽; больше единицы — это уже
                  число ДОПОЛНИТЕЛЬНЫХ копий по 49 ₽ («99 + 3 × 49»). */
-              const extra = x.qty > 1 ? x.qty : 0;
+              const extra = Math.max(0, x.qty - 1);
               return extra ? `${x.unitPrice} + ${extra} × ${x.extraPrice}` : `${x.unitPrice}`;
             }
             const epFallback = (() => {
@@ -6608,7 +6608,7 @@ const wrap = root.querySelector('.pl-wrap');
               return d && d.extraPrice != null ? +d.extraPrice : null;
             })();
             if (epFallback != null){
-              const extra = x.qty > 1 ? x.qty : 0;
+              const extra = Math.max(0, x.qty - 1);
               return extra ? `${x.unitPrice} + ${extra} × ${epFallback}` : `${x.unitPrice}`;
             }
             return x.qty > 1 ? `${x.qty} × ${x.unitPrice}` : `${x.unitPrice}`;
