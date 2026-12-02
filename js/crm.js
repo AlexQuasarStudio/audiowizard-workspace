@@ -3042,6 +3042,10 @@ const CRM = (() => {
           ${o.certification_amount?'<span class="badge c-blue">Заверение '+fmtMoney(o.certification_amount)+'</span>':''}
           ${o.proposed_price?'<span class="badge c-yellow">Предложено клиентом: '+fmtMoney(o.proposed_price)+'</span>':''}
         </div>
+        <div class="row wrap" style="gap:8px;margin:0 0 14px">
+          ${(u.role==='executor' && (o.pool || o.status==='waiting') && !(o.executors||[]).some(e=>e.uid===u.id))?`<button class="btn btn--primary btn--sm" data-take-oid>${icon('check-c')} Взять в работу</button>`:''}
+          <button class="btn btn--soft btn--sm" data-order-chat>${icon('chats')} Чат по заказу</button>
+        </div>
         ${feeBlock}
         <div class="cols-2 grid" style="gap:14px">
           <div class="stack" style="gap:14px">
@@ -3081,8 +3085,6 @@ const CRM = (() => {
                 ${o.history.slice().reverse().map(h=>`<div class="row" style="gap:8px"><span class="dot" style="background:var(--accent);flex:none;margin-top:5px"></span><span><b>${esc(h.txt)}</b><br><span class="faint" style="font-size:11px">${fmtDT(h.t)}</span></span></div>`).join('')}
               </div>
             </div>
-            ${(u.role==='executor' && (o.pool || o.status==='waiting') && !(o.executors||[]).some(e=>e.uid===u.id))?`<button class="btn btn--primary btn--block" data-take-oid>${icon('check-c')} Взять в работу</button>`:''}
-            <button class="btn btn--primary btn--block" data-order-chat>${icon('chats')} Чат по заказу</button>
             <button class="btn btn--ghost btn--block" data-ticket>${icon('tickets')} Сообщить о проблеме</button>
           </div>
         </div>`,
@@ -3173,7 +3175,9 @@ const CRM = (() => {
           }
           if ('ticket' in t.dataset){ close(); CRM.openTicket(o.order_id); }
           if (t.hasAttribute('data-take-oid')){ close(); takeOrder(o); return; }
-          if ('orderChat' in t.dataset){ close(); ensureOrderChat(o); }
+          /* Переходим в чат после закрытия окна: иначе анимация закрытия
+             возвращает прежний маршрут (#/dash) поверх перехода. */
+          if ('orderChat' in t.dataset){ close(); setTimeout(()=>ensureOrderChat(o), 260); }
           if ('edit' in t.dataset){ close(); openOrderForm(o.id); }
           if ('del' in t.dataset){ await deleteOrder(o); close(); refreshOrder(o); }
           if ('arch' in t.dataset){ await setStatus(o, o.status==='archived' ? (o.history.some(h=>h.txt.includes('Выполнено'))?'done':'work') : 'archived'); close(); refreshOrder(o); }

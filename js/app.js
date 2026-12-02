@@ -5494,6 +5494,18 @@ ex.innerHTML = avatarHTML(user(), '');
     };
     const updateDaySep = (box) => {
       try {
+        /* Закреплённая плашка может переехать (свернули/развернули окно,
+           появилась/исчезла): каждый раз берём её низ как ориентир для даты. */
+        const pinBar = root.querySelector('.pinned-msg-bar');
+        if (pinBar && !pinBar.hidden){
+          const pr = pinBar.getBoundingClientRect(), br = box.getBoundingClientRect();
+          /* Sticky отсчитывается от контентной части: верхний паддинг ленты
+             (66px) уже сдвигает дату, поэтому из смещения его вычитаем. */
+          const padTop = parseFloat(getComputedStyle(box).paddingTop) || 0;
+          box.style.setProperty('--pin-off', Math.max(0, Math.round(pr.bottom - br.top - padTop)) + 'px');
+        } else if (pinBar){
+          box.style.setProperty('--pin-off', '0px');
+        }
         const seps = Array.from(box.querySelectorAll('.day-sep'));
         let pinned = null;
         /* Перед замером снимаем sticky-класс: у залипшей даты offsetTop уже
