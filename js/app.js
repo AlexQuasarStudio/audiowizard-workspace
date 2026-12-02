@@ -835,7 +835,9 @@ const APP = (() => {
     const quickActions = (QUICK_BY_ROLE[u.role] || ['chats'])
       .map(id => id === '-' ? '-' : QA[id]).filter(Boolean);
     let quickSel = (quickActions.find(a => a !== '-') || {}).id;
-    try { const qs = sessionStorage.getItem('aw_quick'); if (qs && quickActions.some(a=>a.id===qs)) quickSel = qs; } catch(e){}
+    /* Последнее быстрое действие — своё у каждого профиля. */
+    const quickKey = 'aw_quick:' + (u.id || 'anon');
+    try { const qs = localStorage.getItem(quickKey); if (qs && quickActions.some(a=>a.id===qs)) quickSel = qs; } catch(e){}
     const quickSelAction = () => quickActions.find(a=>a.id===quickSel) || quickActions[0];
     window.runQuickSel = () => quickSelAction().run();
     const bnw = $('#btn-new');
@@ -865,7 +867,7 @@ const APP = (() => {
             onClick:()=>{
               /* Выбираем действие как горячее (меняет иконку) И сразу выполняем его */
               quickSel = a.id;
-              try { sessionStorage.setItem('aw_quick', a.id); } catch(err){}
+              try { localStorage.setItem(quickKey, a.id); } catch(err){}
               setQuickIcon();
               a.run();
             }

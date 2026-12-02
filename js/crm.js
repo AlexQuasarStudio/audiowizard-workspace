@@ -6340,10 +6340,10 @@ const wrap = root.querySelector('.pl-wrap');
             const hr = host.getBoundingClientRect(), ir = input.getBoundingClientRect();
             const below = hr.bottom - ir.bottom - 12, above = ir.top - hr.top - 12;
             const isLang = list.classList.contains('calc-combo__list--lang');
-            const minRoom = isLang ? 320 : 180;
+            const minRoom = isLang ? 420 : 180;
             const up = below < minRoom && above > below;
             list.classList.toggle('calc-combo__list--up', up);
-            list.style.maxHeight = Math.max(isLang ? 260 : 120, Math.min(isLang ? 720 : 260, up ? above : below)) + 'px';
+            list.style.maxHeight = Math.max(isLang ? 320 : 120, Math.min(isLang ? 520 : 260, up ? above : below)) + 'px';
           };
           const isSelected = it => {
             const o = [...select.options].find(x => x.value === it.value);
@@ -6684,7 +6684,10 @@ const wrap = root.querySelector('.pl-wrap');
           const extraPct = pctSum();
           const priced = (isNaN(val) ? 0 : val) + svcOnlySum();
           const fixed = fixedExtraSum();
-          const targets = langTargets();
+          /* Языковая надбавка — только для переводов: у аудио и текстов
+             языковой пары нет, и «языки +10%» накидывались на любую нишу. */
+          const transNiche = (g2('#cx-niche') ? g2('#cx-niche').value : '') === 'n3';
+          const targets = transNiche ? langTargets() : [];
           const langUnits = Math.max(1, targets.length);
           /* Каждый язык перевода — отдельный объём работы. Фиксированные
              опции (заверение, копии) берём один раз на заказ. */
@@ -6692,7 +6695,7 @@ const wrap = root.querySelector('.pl-wrap');
           const extraFee = Math.round((pricedAll + fixed) * extraPct / 100);
           const langFrom = g2('#cx-lang-from') ? g2('#cx-lang-from').value : '';
           const langShare = priced + fixed / langUnits + extraFee / langUnits;
-          const langFee = targets.reduce((sum,t) => sum + Math.round(langShare * langRoute(langFrom, t).rate / 100), 0);
+          const langFee = transNiche ? targets.reduce((sum,t) => sum + Math.round(langShare * langRoute(langFrom, t).rate / 100), 0) : 0;
           const base = pricedAll + fixed + extraFee + langFee;
           let best = null;
           promoList().filter(p => p.kind === 'volume' && hours >= (+p.minHours || 0)).forEach(p => {
