@@ -694,6 +694,7 @@ function migrateStaffBalances(){
 function migrateFinance(){
   if (!S.settings) S.settings = {};
   S.settings.finance = Object.assign({ adminMargin:25, managerFee:10, executorShare:40, payoutCommission:4, minOrderTotal:500, minExecutorPay:200, reviewFee:10 }, S.settings.finance || {});
+  if (S.settings.autoDistribute === undefined) S.settings.autoDistribute = false;
   /* Старые сохранения держали прежний дефолт 5% — поднимаем до 10%,
      если пользователь явно не менял значение (метка версии дефолтов). */
   if (S.settings.finance._defaultsVersion !== 2){
@@ -1255,7 +1256,7 @@ const isManagerLike = r => ['admin','top_manager','manager'].includes(r);
 const ordersFor = user => {
   if (!user) return [];
   if (isStaff(user.role)) return noDemo(S.orders);
-  if (user.role==='executor') return noDemo(S.orders.filter(o => o.executors.some(e=>e.uid===user.id)));
+  if (user.role==='executor') return noDemo(S.orders.filter(o => (o.executors||[]).some(e=>e.uid===user.id) || (o.pool && !(o.executors||[]).length)));
   if (user.role==='client') return noDemo(S.orders.filter(o => o.client_ids && o.client_ids.length ? o.client_ids.includes(user.id) : o.client_id===user.id));
   return [];
 };

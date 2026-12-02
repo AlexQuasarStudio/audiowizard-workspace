@@ -10015,6 +10015,10 @@ const cm = root.querySelector('.chat-main');
           <button class="btn btn--ghost btn--sm" id="promo-add" type="button">${icon('plus')} Промокод</button>
           <button class="btn btn--primary btn--sm" id="promo-save" type="button">${icon('check-c')} Сохранить промокоды</button>
         </div>
+        <label class="row small" style="gap:8px;margin-top:12px;align-items:center;cursor:pointer">
+          <input type="checkbox" id="set-auto-distribute" ${S.settings.autoDistribute ? 'checked' : ''}>
+          Автораздача новых заказов между исполнителями
+        </label>
       </div>`;
     }
     /* Строки промокодов: одна разметка для рендера и добавления новой. */
@@ -11037,6 +11041,8 @@ const cm = root.querySelector('.chat-main');
         if (inp) setTimeout(()=>inp.focus(), 30);
       };
       el.addEventListener('click', e=>{
+        const adT = e.target.closest('#set-auto-distribute');
+        if (adT){ S.settings.autoDistribute = !!adT.checked; saveState(); toast(adT.checked ? 'Автораздача включена' : 'Автораздача выключена','ok'); return; }
         const esub = e.target.closest('[data-esub-add]');
         if (esub){ addExtraSubRow(esub.dataset.esubAdd); return; }
         const exDel = e.target.closest('[data-extra-del]');

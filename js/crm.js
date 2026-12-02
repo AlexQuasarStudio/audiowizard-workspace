@@ -1712,11 +1712,32 @@ const CRM = (() => {
     if (o.executors.some(e=>e.uid===u.id)){ toast('Вы уже в этом заказе','info'); return; }
     o.executors.push({ uid:u.id, amount:0, is_paid:false, taken_at:Date.now() });
     o.status = 'work';
+    o.pool = false;
     o.history = o.history || [];
     o.history.push({ t:Date.now(), txt:`Взял(а) в работу: ${u.full_name}` });
     saveState();
     toast('Заказ у вас в работе','ok');
     if (typeof render === 'function') render();
+  }
+
+  /* Автораздача: наименее загруженный исполнитель, чья специализация
+     подходит нише. Доля — по общей ставке из финансов, иначе 40%. */
+  function autoDistributeOrder(o){
+    const nish = String(nicheName(o.nish_id) || '').toLowerCase();
+    const exs = S.users.filter(u => u.role === 'executor' && !((u.ext||{}).status === 'blocked'));
+    if (!exs.length) return;
+    const busy = u => S.orders.filter(x => (x.executors||[]).some(e => e.uid === u.id) && ['new','waiting','work','revision'].includes(x.status)).length;
+    const fits = u => ((u.ext||{}).specializations || []).some(s => {
+      const t = String(s).toLowerCase();
+      return t && (nish.includes(t) || t.includes(nish));
+    }) ? 0 : 1;
+    exs.sort((a,b) => (busy(a) * 2 + fits(a)) - (busy(b) * 2 + fits(b)));
+    const u = exs[0];
+    const share = +((S.settings.finance || {}).executorShare) || 40;
+    o.executors = [{ uid: u.id, amount: Math.round((o.total || 0) * share / 100), is_paid: false, taken_at: Date.now(), assigned: 'auto' }];
+    o.status = o.status === 'new' ? 'waiting' : o.status;
+    o.history = o.history || [];
+    o.history.push({ t: Date.now(), txt: `Автораздача: ${u.full_name}` });
   }
 
   /* Сдача работы: заказ уходит на проверку менеджеру, а не сразу в «Выполнено». */
@@ -1820,7 +1841,7 @@ const CRM = (() => {
         copyPlainText(text);
         toast(`Скопировано: ${text}`, 'ok');
       } },
-      ...(o.status==='waiting' && (me()||{}).role==='executor' && !(o.executors||[]).some(e=>e.uid===me().id)
+      ...((o.status==='waiting' || (o.pool && !(o.executors||[]).length)) && (me()||{}).role==='executor' && !(o.executors||[]).some(e=>e.uid===me().id)
         ? [{ label:'Взять в работу', icon:'check-c', onClick:()=>takeOrder(o) }] : []),
       ...(o.status==='work' && (me()||{}).role==='executor' && (o.executors||[]).some(e=>e.uid===me().id)
         ? [{ label:'Сдать работу', icon:'check-c', onClick:()=>submitOrder(o) }] : []),
@@ -2748,6 +2769,13 @@ const CRM = (() => {
             start_date: c.start ? new Date(c.start).getTime() : (o.order_date || Date.now()),
             audio: form.files.reduce((a,f)=>a+(f.duration||0),0)
           });
+          /* Без исполнителей заказ попадает в общий пул: его видят свободные
+             исполнители и могут «Взять в работу». Если включена автораздача —
+             система сама назначает подходящего. */
+          if (!o.executors || !o.executors.length){
+            o.pool = true;
+            if (S.settings.autoDistribute) autoDistributeOrder(o);
+          } else o.pool = false;
           /* Правка оплаченного заказа меняет баланс ровно на дельту доли:
              увеличили — баланс и долг растут; уменьшили — баланс падает,
              paid подрезается. Переплата сверх баланса фиксируется в истории
