@@ -496,6 +496,13 @@ function seedState(){
     mk('o13','AW-1031','u-cl4','archived',9700,{ nish:'n2', execs:[{uid:'u-ex2',amount:4800,is_paid:true}], date:days(55), deadline:days(48), history:[{t:days(48),txt:'Выполнено'},{t:days(20),txt:'Перемещено в архив'}] })
   ];
   orders.forEach(o => { o.service = DEMO_ORDER_SERVICES[o.id] || ''; });
+  /* Демо объёма по файлам: у AW-1042 объём разложен на части по исполнителям. */
+  const demoFiles = orders.find(o => o.id === 'o1');
+  if (demoFiles){
+    demoFiles.volume = 89; demoFiles.volume_unit = 'min';
+    demoFiles.history = demoFiles.history || [];
+    demoFiles.history.push({ t: days(5), txt: 'Объём разделён на 2 части по 44,5 мин — Марии и Ивану' });
+  }
 
   /* Финансовые доли выполненных заказов. Хранятся в самом заказе (splitAccrual):
      админу — маржа 25%, менеджеру заказа — 5%, исполнителям — их суммы.

@@ -3851,6 +3851,16 @@ const CRM = (() => {
       });
 const wrap = root.querySelector('.pl-wrap');
       if (wrap){
+        wrap.addEventListener('change', e => {
+          const cb = e.target.closest('[data-autotake]');
+          if (!cb) return;
+          const p2 = S.users.find(x => x.id === cb.dataset.autotake);
+          if (!p2) return;
+          p2.ext = p2.ext || {};
+          p2.ext.autoTake = !!cb.checked;
+          saveState();
+          toast(cb.checked ? `Автозабор включён: ${p2.full_name}` : `Автозабор выключен: ${p2.full_name}`, 'ok');
+        });
         let lastSelPl = null;
         let marqueeElPl = null;
         const personRows = () => [...wrap.querySelectorAll('.person-card, tr[data-uid]')];
@@ -4217,6 +4227,9 @@ const wrap = root.querySelector('.pl-wrap');
           <span data-inline="workStatus"><span class="badge ${p.ext.workStatus==='working'?'c-green':'c-gray'}">${p.ext.workStatus==='working'?'Работаю':'Не работаю'}</span></span>
           ${mt.overdue?`<span class="badge c-red">просрочек: ${mt.overdue}</span>`:''}
           ${mt.revision?`<span class="badge c-orange">доработок: ${mt.revision}</span>`:''}
+          <label class="row small" style="gap:5px;margin-left:auto;cursor:pointer" title="Новые заказы из пула сразу назначаются этому исполнителю">
+            <input type="checkbox" data-autotake="${p.id}" ${p.ext && p.ext.autoTake ? 'checked':''}><span>автозабор</span>
+          </label>
         </div>`
       :`
         <div class="cols-2 grid small" style="gap:6px;margin-top:12px">
