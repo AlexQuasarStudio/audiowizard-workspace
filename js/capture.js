@@ -48,7 +48,8 @@
       const r = a.getBoundingClientRect();
       if (r.width < 8 || r.height < 8) return;
       if (getComputedStyle(a).position === 'static') a.style.position = 'relative';
-      if (getComputedStyle(a).overflow === 'visible') a.style.overflow = 'hidden';
+      /* Не обрезаем blur рамкой аватара: жёсткий clip давал «срез слева».
+         Ореол выходит за круг мягко и не цепляет край ленты. */
       a.style.setProperty('filter', 'blur(5px)', 'important');
       a.style.setProperty('user-select', 'none', 'important');
       a.dataset.privMask = '1';
@@ -57,6 +58,7 @@
   const unblurAvatars = () => {
     document.querySelectorAll('[data-priv-mask]').forEach(a => {
       a.style.removeProperty('filter');
+      a.style.removeProperty('overflow');
       a.style.removeProperty('user-select');
       delete a.dataset.privMask;
     });

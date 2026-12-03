@@ -909,7 +909,7 @@ const CRM = (() => {
           <div class="chips" id="f-status">
             ${Object.entries(STATUS_META).filter(([st])=>st!=='archived'||ofilter.archived).map(([st,m])=>`<span class="chip ${ofilter.statuses.has(st)?'on':''}" data-st="${st}">${m.label}</span>`).join('')}
             <span class="chip chip--debt ${ofilter.debt?'on':''}" id="f-debt" title="Выполненные заказы с неоплаченными долями">${icon('card','ico-sm')} Долги</span>
-            ${(u.role==='executor'||staff)?`<span class="chip ${ofilter.pool?'on':''}" id="f-pool" title="Заказы без исполнителей — раздача исполнителям">${icon('orders','ico-sm')} Пул</span>`:''}
+
           </div>
         </div>
         ${staff?debtSummaryHTML():''}
@@ -2819,6 +2819,9 @@ const CRM = (() => {
              иначе Object.assign формы затирал назначенного. */
           if (!o.executors.length){
             o.pool = true;
+            /* «Новый» — черновик; опубликованный заказ без исполнителей
+               сразу становится «В ожидании» — это и есть пул. */
+            if (o.status === 'new' || o.status === 'draft') o.status = 'waiting';
             autoTakeFromPool(o);
           } else o.pool = false;
           /* Исполнитель убран из заказа — снимаем и его начисление. */

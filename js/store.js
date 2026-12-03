@@ -1269,7 +1269,7 @@ const isManagerLike = r => ['admin','top_manager','manager'].includes(r);
 const ordersFor = user => {
   if (!user) return [];
   if (isStaff(user.role)) return noDemo(S.orders);
-  if (user.role==='executor') return noDemo(S.orders.filter(o => (o.executors||[]).some(e=>e.uid===user.id) || (o.pool && !(o.executors||[]).length)));
+  if (user.role==='executor') return noDemo(S.orders.filter(o => (o.executors||[]).some(e=>e.uid===user.id) || ((o.status==='waiting' || o.pool) && !(o.executors||[]).length)));
   if (user.role==='client') return noDemo(S.orders.filter(o => o.client_ids && o.client_ids.length ? o.client_ids.includes(user.id) : o.client_id===user.id));
   return [];
 };

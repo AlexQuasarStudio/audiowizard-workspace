@@ -251,6 +251,8 @@ const Windows = (() => {
 
   /* Компактная миниатюра-панель у пункта меню (вертикальный ряд) */
   function showPreview(route){
+    /* Во время перетаскивания окна за заголовок плашку-превью не показываем. */
+    if (document.body.classList.contains('win-dragging')) return;
     const link = navLink(route);
     if (!link || !document.body.contains(link)) return;
     document.querySelectorAll('.aw-win-preview, .aw-win-ghost').forEach(p => p.remove());
