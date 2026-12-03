@@ -52,6 +52,8 @@
          Ореол выходит за круг мягко и не цепляет край ленты. */
       a.style.setProperty('filter', 'blur(5px)', 'important');
       a.style.setProperty('user-select', 'none', 'important');
+      /* Точки статуса внутри аватара blur ломает и срезает — прячем их. */
+      a.querySelectorAll('.dot').forEach(d => { d.dataset.privDot = d.style.visibility || ''; d.style.visibility = 'hidden'; });
       a.dataset.privMask = '1';
     });
   };
@@ -60,6 +62,7 @@
       a.style.removeProperty('filter');
       a.style.removeProperty('overflow');
       a.style.removeProperty('user-select');
+      a.querySelectorAll('.dot[data-priv-dot]').forEach(d => { d.style.visibility = d.dataset.privDot || ''; delete d.dataset.privDot; });
       delete a.dataset.privMask;
     });
     document.querySelectorAll('[data-priv-av]').forEach(c => c.remove());

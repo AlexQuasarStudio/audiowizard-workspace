@@ -1900,6 +1900,9 @@ body.win-dragging *{user-select:none!important}
    время прижато к правому краю. У голосовых остаётся подвал снизу. */
 .msg__bubble .msg__reactions--inline{float:right;display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;width:auto;min-width:0;max-width:100%;margin:2px 0 0 6px}
 .msg__bubble .msg__reactions--inline .react-pill{flex:none}
+.msg__bubble .msg__meta{float:right;display:inline-flex;align-items:center;gap:6px;margin:2px 0 0 8px;max-width:100%;flex-wrap:wrap;justify-content:flex-end}
+.msg__bubble .msg__meta .time{float:none;margin:0}
+.msg__bubble .msg__meta .msg__reactions--inline{float:none;margin:0}
 .msg--own .msg__bubble .time{color:var(--muted)}
 .msg--own .msg__bubble{min-width:0}
 /* Вторичные подписи внутри своего пузыря — не теряются на плотной подложке */
@@ -2004,7 +2007,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1610");mask-image:url("../bg/pattern-ai.svg?v=1610");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1611");mask-image:url("../bg/pattern-ai.svg?v=1611");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2090,7 +2093,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1610");mask-image:url("../bg/pattern-ai.svg?v=1610");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1611");mask-image:url("../bg/pattern-ai.svg?v=1611");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
