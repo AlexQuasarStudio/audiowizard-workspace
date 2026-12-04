@@ -2048,7 +2048,7 @@ ex.innerHTML = avatarHTML(user(), '');
         prefsFor().zenAvatarPos = corner; saveState();
         snapToCorner(corner, true);
       } else {
-        snapToCorner(prefsFor().zenAvatarPos || 'br', false);
+        snapToCorner(prefsFor().zenAvatarPos || 'bl', false);
       }
     }
     document.addEventListener('mouseup', endZenDrag);
@@ -2062,7 +2062,7 @@ ex.innerHTML = avatarHTML(user(), '');
      позиция zen-аватара пересчитывается — иначе он «зависает» не в углу. */
   if (!window.__zenResizeBound){
     window.__zenResizeBound = true;
-    const re = () => { if (zenAvatar && !zenDrag) snapToCorner(prefsFor().zenAvatarPos || 'br', false); };
+    const re = () => { if (zenAvatar && !zenDrag) snapToCorner(prefsFor().zenAvatarPos || 'bl', false); };
     window.addEventListener('resize', re, { passive: true });
     ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, re));
   }
@@ -4930,7 +4930,7 @@ ex.innerHTML = avatarHTML(user(), '');
       }
       /* В zen аватар привязан к полю ввода — пересчитать позицию, если
          раскладка/высота поля изменились (иначе он отрывается от поля). */
-      try { if (zen) snapToCorner(prefsFor().zenAvatarPos || 'br', false); } catch(e){}
+      try { if (zen) snapToCorner(prefsFor().zenAvatarPos || 'bl', false); } catch(e){}
       /* Пады только что сдвинули сообщения — пересчитать «естественные»
          позиции дат. Кэш, снятый ДО syncChatPads, устаревает (на перезагрузке
          пады ещё дефолтные) — и дата в чате перестаёт закрепляться. */
