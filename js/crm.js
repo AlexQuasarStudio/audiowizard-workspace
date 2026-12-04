@@ -3097,10 +3097,10 @@ const CRM = (() => {
         <span class="spacer"></span>
         <button class="btn btn--ghost" data-edit>${icon('edit')} Редактировать</button>
         <div class="seg" id="od-statuses">${Object.entries(STATUS_META).map(([st,mt])=>`<button data-st="${st}" class="${o.status===st?'on':''}" title="${canStatus(o.status,st).ok||st===o.status?mt.label:canStatus(o.status,st).why}">${mt.label}</button>`).join('')}</div>`
-        : (u.role==='executor' && o.status==='work' ? `<span class="spacer"></span><button class="btn btn--primary" data-st="done">Сдать работу</button>` : ''),
+        : (u.role==='executor' && o.status==='work' ? `<span class="spacer"></span><button class="btn btn--primary" data-submit>Сдать работу</button>` : ''),
       onMount: (mask, close)=>{
         mask.addEventListener('click', async e=>{
-          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-order-chat],[data-take-oid],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
+          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-order-chat],[data-take-oid],[data-submit],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
           if (!t) return;
           if (t.dataset.st) { await setStatus(o, t.dataset.st); close(); refreshOrder(o); }
           if (t.hasAttribute('data-ind-ok')){
@@ -3178,6 +3178,7 @@ const CRM = (() => {
           }
           if ('ticket' in t.dataset){ close(); CRM.openTicket(o.order_id); }
           if (t.hasAttribute('data-take-oid')){ close(); takeOrder(o); return; }
+          if (t.hasAttribute('data-submit')){ close(); submitOrder(o); return; }
           /* Переходим в чат после закрытия окна: иначе анимация закрытия
              возвращает прежний маршрут (#/dash) поверх перехода. */
           if ('orderChat' in t.dataset){ close(); setTimeout(()=>ensureOrderChat(o), 260); }
