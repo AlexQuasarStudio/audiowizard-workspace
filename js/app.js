@@ -6028,6 +6028,9 @@ const cm = root.querySelector('.chat-main');
               bodyEl2.innerHTML = `<b>${esc(pa2?pa2.full_name:'')}</b><span>${esc((mm.text||'').slice(0,80))}</span>`;
             }
             window.__pinCycle = idx;
+            /* Пока идёт плавная прокрутка к выбранному закреплённому,
+               плашка не должна перебиваться авто-обновлением по скроллу. */
+            window.__pinManualUntil = Date.now() + 900;
           };
           pbar.oncontextmenu = (ev)=>{
             ev.preventDefault();
@@ -6051,6 +6054,7 @@ const cm = root.querySelector('.chat-main');
           /* Шапка отражает то закреплённое, к которому прокрутили: берём
              ближайшее закреплённое выше видимой области. */
           window.__paintPinned = ()=>{
+            if (window.__pinManualUntil && Date.now() < window.__pinManualUntil) return;
             const b = box; if (!b || !pinnedList.length) return;
             const bodyEl = document.querySelector('#chat-pinned .pinned-msg-bar__body');
             if (!bodyEl) return;
