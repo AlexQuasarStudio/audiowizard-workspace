@@ -535,16 +535,91 @@
     canvas.width=base.width; canvas.height=base.height; draw();
   }
 
+  /* Видео из снимков: слайд-шоу из выбранных картинок через MediaRecorder
+     на холсте — работает без захвата экрана и без разрешений. */
+  function openSlideshow(){
+    openWinModal({ title:'Видео из снимков', icon:'app', narrow:true, locked:true,
+      body:`<div class="stack" style="gap:10px">
+        <p class="small muted" style="margin:0">Выберите снимки — соберём из них видео (слайд-шоу).</p>
+        <input type="file" id="ss-files" accept="image/*" multiple>
+        <div class="field"><label>Секунд на снимок</label><input class="input" id="ss-sec" type="number" min="0.5" max="10" step="0.5" value="2"></div>
+        <div class="tiny faint" id="ss-info">Выберите изображения</div>
+      </div>`,
+      footer:`<button class="btn btn--ghost" data-x>Отмена</button><button class="btn btn--primary" data-make disabled>Создать видео</button>`,
+      onMount:(m, close)=>{
+        const filesEl = m.querySelector('#ss-files'), info = m.querySelector('#ss-info'), make = m.querySelector('[data-make]');
+        m.querySelector('[data-x]').onclick = close;
+        let urls = [];
+        filesEl.onchange = ()=>{
+          urls.forEach(u=>URL.revokeObjectURL(u));
+          urls = [...filesEl.files].filter(f=>/^image\//.test(f.type)).map(f=>URL.createObjectURL(f));
+          info.textContent = urls.length ? `Снимков: ${urls.length}` : 'Выберите изображения';
+          make.disabled = !urls.length;
+        };
+        make.onclick = async ()=>{
+          if (!urls.length) return;
+          make.disabled = true;
+          try {
+            const sec = Math.max(0.5, Math.min(10, +m.querySelector('#ss-sec').value || 2));
+            const imgs = [];
+            for (const u of urls){
+              const img = new Image(); img.src = u;
+              await new Promise((res, rej)=>{ img.onload = res; img.onerror = rej; });
+              imgs.push(img);
+            }
+            const W = 1280, H = 720;
+            const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+            const stream = c.captureStream(30);
+            const mp4Types = ['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1.42001E','video/mp4;codecs=avc1','video/mp4'];
+            const webm = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+            const mime = mp4Types.find(t=>MediaRecorder.isTypeSupported(t)) || webm;
+            const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+            const chunks = [];
+            const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+            mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+            const done = new Promise(res => { mr.onstop = res; });
+            mr.start();
+            const per = sec * 1000, total = per * imgs.length, t0 = performance.now();
+            await new Promise(res => {
+              const draw = () => {
+                const t = performance.now() - t0;
+                if (t >= total){ res(); return; }
+                const i = Math.min(imgs.length - 1, Math.floor(t / per));
+                const img = imgs[i];
+                g.fillStyle = '#0f0d13'; g.fillRect(0, 0, W, H);
+                const r = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+                const w = img.naturalWidth * r, h = img.naturalHeight * r;
+                const p = (t % per) / per;
+                g.globalAlpha = Math.min(1, Math.min(p * 6, (1 - p) * 6 + 0.3));
+                g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+                g.globalAlpha = 1;
+                requestAnimationFrame(draw);
+              };
+              draw();
+            });
+            mr.stop(); await done;
+            const blob = new Blob(chunks, { type: mime.split(';')[0] });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'slideshow.' + ext; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url), 10000);
+            toast('Видео из снимков готово','ok');
+            close();
+          } catch(e){ notice('Не удалось собрать видео: ' + ((e && e.message) || e), 'warn'); make.disabled = false; }
+        };
+      }});
+  }
+
   function openMenu() {
     openWinModal({ title:'Снимок экрана', icon:'app', narrow:true, locked:true, backdrop:true, backdropBlur:false,
       body:`<div class="stack" style="gap:10px">
         <p class="small muted" style="margin:0">Снимок приложения с автоматической маской баланса, заказов, людей и переписок. Маску можно отключить в профиле.</p>
         <button class="btn btn--soft" data-cap="shot">Сделать снимок</button>
         <button class="btn btn--ghost" data-cap="record">Записать экран</button>
+        <button class="btn btn--ghost" data-cap="slideshow">Видео из скринов</button>
         <p class="tiny faint" style="margin:0">В браузере система один раз спросит, что захватывать. В настольной сборке используется нативный захват.</p>
       </div>`,
       footer:'<button class="btn btn--ghost" data-x>Закрыть</button>',
-      onMount:(m,c)=>{ m.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>{ const mode=b.dataset.cap; c(); if(mode==='record') setTimeout(openRecord,0); else startShot(); }); m.querySelector('[data-x]').onclick=c; }
+      onMount:(m,c)=>{ m.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>{ const mode=b.dataset.cap; c(); if(mode==='record') setTimeout(openRecord,0); else if(mode==='slideshow') setTimeout(openSlideshow,0); else startShot(); }); m.querySelector('[data-x]').onclick=c; }
     });
   }
 
