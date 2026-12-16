@@ -51,6 +51,9 @@
       /* Не обрезаем blur рамкой аватара: жёсткий clip давал «срез слева».
          Ореол выходит за круг мягко и не цепляет край ленты. */
       a.style.setProperty('filter', 'blur(5px)', 'important');
+      /* В чате аватар у самого края ленты: даём ореолу место слева, иначе
+         он упирается в границу контейнера и обрезается. */
+      if (a.closest && a.closest('.chat-msgs')) a.style.setProperty('margin-left', '7px', 'important');
       a.style.setProperty('user-select', 'none', 'important');
       /* Точки статуса внутри аватара blur ломает и срезает — прячем их. */
       a.querySelectorAll('.dot').forEach(d => { d.dataset.privDot = d.style.visibility || ''; d.style.visibility = 'hidden'; });
@@ -61,6 +64,7 @@
     document.querySelectorAll('[data-priv-mask]').forEach(a => {
       a.style.removeProperty('filter');
       a.style.removeProperty('overflow');
+      a.style.removeProperty('margin-left');
       a.style.removeProperty('user-select');
       a.querySelectorAll('.dot[data-priv-dot]').forEach(d => { d.style.visibility = d.dataset.privDot || ''; delete d.dataset.privDot; });
       delete a.dataset.privMask;
@@ -230,7 +234,7 @@
   function openEditor(base, onAttach, guides={xs:[],ys:[],scale:1}) {
     if (shot) shot.root.remove();
     const root = el('div', 'cap-editor');
-    root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div><div class="cap-tools"><button data-tool="cursor" title="Курсор — нажимать элементы приложения под снимком"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-tool="hand" class="on" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-tool="select" title="Выделить">⬚</button><button data-tool="rect" title="Прямоугольник">▭</button><button data-tool="ellipse" title="Эллипс">◯</button><button data-tool="arrow" title="Стрелка">↗</button><button data-tool="pen" title="Маркер">✎</button><button data-tool="text" title="Текст">T</button><span class="spacer"></span><button data-color="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-color="#ffd166" style="color:#ffd166">●</button><button data-color="#4cc9f0" style="color:#4cc9f0">●</button><button data-color="#ffffff" style="color:#fff">●</button><button data-cap-undo title="Отменить">↶</button><button data-cap-redo title="Повторить">↷</button><span class="spacer"></span><span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span><button data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button><button data-cap-reshot title="Перезахват — свежий кадр" aria-label="Перезахват">↻</button><button data-cap-rec title="Записать видео" aria-label="Записать видео">●</button>${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}<button data-cap-x title="Закрыть" aria-label="Закрыть">×</button><button class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button></div>`;
+    root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div><div class="cap-tools"><button data-tool="cursor" title="Курсор — нажимать элементы приложения под снимком"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-tool="hand" class="on" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-tool="select" title="Выделить">⬚</button><button data-tool="rect" title="Прямоугольник">▭</button><button data-tool="ellipse" title="Эллипс">◯</button><button data-tool="arrow" title="Стрелка">↗</button><button data-tool="pen" title="Маркер">✎</button><button data-tool="text" title="Текст">T</button><span class="spacer"></span><button data-color="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-color="#ffd166" style="color:#ffd166">●</button><button data-color="#4cc9f0" style="color:#4cc9f0">●</button><button data-color="#ffffff" style="color:#fff">●</button><button data-cap-undo title="Отменить">↶</button><button data-cap-redo title="Повторить">↷</button><span class="spacer"></span><span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span><button data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button><button data-cap-rec title="Записать видео" aria-label="Записать видео"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><circle cx="12" cy="12" r="6" fill="#e5484d"/></svg></button>${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}<button data-cap-x title="Закрыть" aria-label="Закрыть">×</button><button class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button></div>`;
     document.body.appendChild(root);
     const canvas = $('canvas', root), ctx = canvas.getContext('2d');
     /* Масштаб снимка: кнопки − / % / +, Ctrl/⌘+колесо и перетаскивание
@@ -504,26 +508,7 @@
     /* Перезахват: тот же экран, свежий кадр — аннотации сбрасываем,
        чтобы они не «висели» на изменившейся картинке. */
     const recBtn = $('[data-cap-rec]', root);
-    if (recBtn) recBtn.onclick = ()=>{ close(); setTimeout(()=>{ try { openRecord(); } catch(e){} }, 0); };
-    const reBtn = $('[data-cap-reshot]', root);
-    if (reBtn) reBtn.onclick = async ()=>{
-      if (reBtn.disabled) return;
-      reBtn.disabled = true;
-      try {
-        root.style.visibility = 'hidden';
-        privacyOn(); await waitSettled();
-        const fresh = await grabFrame(waitCursorIdle);
-        privacyOff();
-        root.style.visibility = '';
-        shot.base = fresh;
-        shot.crop = null; shot.shapes = []; shot.redo = [];
-        canvas.width = fresh.width; canvas.height = fresh.height;
-        draw();
-        setZoom(1);
-        toast('Снимок обновлён','ok');
-      } catch(e){ root.style.visibility = ''; privacyOff(); captureError(e); }
-      finally { reBtn.disabled = false; }
-    };
+    if (recBtn) recBtn.onclick = ()=>{ try { openRecord(()=>close()); } catch(e){} };
     function applyCrop(){
       const c=shot.crop; if(!c||c.w<4||c.h<4){toast('Сначала выделите область','warn');return;}
       const out=document.createElement('canvas'); out.width=Math.max(1,Math.round(c.w)); out.height=Math.max(1,Math.round(c.h)); out.getContext('2d').drawImage(shot.base,c.x,c.y,c.w,c.h,0,0,out.width,out.height);
@@ -537,95 +522,20 @@
     canvas.width=base.width; canvas.height=base.height; draw();
   }
 
-  /* Видео из снимков: слайд-шоу из выбранных картинок через MediaRecorder
-     на холсте — работает без захвата экрана и без разрешений. */
-  function openSlideshow(){
-    openWinModal({ title:'Видео из снимков', icon:'app', narrow:true, locked:true,
-      body:`<div class="stack" style="gap:10px">
-        <p class="small muted" style="margin:0">Выберите снимки — соберём из них видео (слайд-шоу).</p>
-        <input type="file" id="ss-files" accept="image/*" multiple>
-        <div class="field"><label>Секунд на снимок</label><input class="input" id="ss-sec" type="number" min="0.5" max="10" step="0.5" value="2"></div>
-        <div class="tiny faint" id="ss-info">Выберите изображения</div>
-      </div>`,
-      footer:`<button class="btn btn--ghost" data-x>Отмена</button><button class="btn btn--primary" data-make disabled>Создать видео</button>`,
-      onMount:(m, close)=>{
-        const filesEl = m.querySelector('#ss-files'), info = m.querySelector('#ss-info'), make = m.querySelector('[data-make]');
-        m.querySelector('[data-x]').onclick = close;
-        let urls = [];
-        filesEl.onchange = ()=>{
-          urls.forEach(u=>URL.revokeObjectURL(u));
-          urls = [...filesEl.files].filter(f=>/^image\//.test(f.type)).map(f=>URL.createObjectURL(f));
-          info.textContent = urls.length ? `Снимков: ${urls.length}` : 'Выберите изображения';
-          make.disabled = !urls.length;
-        };
-        make.onclick = async ()=>{
-          if (!urls.length) return;
-          make.disabled = true;
-          try {
-            const sec = Math.max(0.5, Math.min(10, +m.querySelector('#ss-sec').value || 2));
-            const imgs = [];
-            for (const u of urls){
-              const img = new Image(); img.src = u;
-              await new Promise((res, rej)=>{ img.onload = res; img.onerror = rej; });
-              imgs.push(img);
-            }
-            const W = 1280, H = 720;
-            const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-            const stream = c.captureStream(30);
-            const mp4Types = ['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1.42001E','video/mp4;codecs=avc1','video/mp4'];
-            const webm = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-            const mime = mp4Types.find(t=>MediaRecorder.isTypeSupported(t)) || webm;
-            const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-            const chunks = [];
-            const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
-            mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-            const done = new Promise(res => { mr.onstop = res; });
-            mr.start();
-            const per = sec * 1000, total = per * imgs.length, t0 = performance.now();
-            await new Promise(res => {
-              const draw = () => {
-                const t = performance.now() - t0;
-                if (t >= total){ res(); return; }
-                const i = Math.min(imgs.length - 1, Math.floor(t / per));
-                const img = imgs[i];
-                g.fillStyle = '#0f0d13'; g.fillRect(0, 0, W, H);
-                const r = Math.min(W / img.naturalWidth, H / img.naturalHeight);
-                const w = img.naturalWidth * r, h = img.naturalHeight * r;
-                const p = (t % per) / per;
-                g.globalAlpha = Math.min(1, Math.min(p * 6, (1 - p) * 6 + 0.3));
-                g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-                g.globalAlpha = 1;
-                requestAnimationFrame(draw);
-              };
-              draw();
-            });
-            mr.stop(); await done;
-            const blob = new Blob(chunks, { type: mime.split(';')[0] });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a'); a.href = url; a.download = 'slideshow.' + ext; document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(()=>URL.revokeObjectURL(url), 10000);
-            toast('Видео из снимков готово','ok');
-            close();
-          } catch(e){ notice('Не удалось собрать видео: ' + ((e && e.message) || e), 'warn'); make.disabled = false; }
-        };
-      }});
-  }
-
   function openMenu() {
     openWinModal({ title:'Снимок экрана', icon:'app', narrow:true, locked:true, backdrop:true, backdropBlur:false,
       body:`<div class="stack" style="gap:10px">
         <p class="small muted" style="margin:0">Снимок приложения с автоматической маской баланса, заказов, людей и переписок. Маску можно отключить в профиле.</p>
         <button class="btn btn--soft" data-cap="shot">Сделать снимок</button>
         <button class="btn btn--ghost" data-cap="record">Записать экран</button>
-        <button class="btn btn--ghost" data-cap="slideshow">Видео из скринов</button>
         <p class="tiny faint" style="margin:0">В браузере система один раз спросит, что захватывать. В настольной сборке используется нативный захват.</p>
       </div>`,
       footer:'<button class="btn btn--ghost" data-x>Закрыть</button>',
-      onMount:(m,c)=>{ m.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>{ const mode=b.dataset.cap; c(); if(mode==='record') setTimeout(openRecord,0); else if(mode==='slideshow') setTimeout(openSlideshow,0); else startShot(); }); m.querySelector('[data-x]').onclick=c; }
+      onMount:(m,c)=>{ m.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>{ const mode=b.dataset.cap; c(); if(mode==='record') setTimeout(openRecord,0); else startShot(); }); m.querySelector('[data-x]').onclick=c; }
     });
   }
 
-  function openRecord() {
+  function openRecord(onStart) {
     if (capturing || shot){ notice('Сначала завершите текущий снимок','warn'); return; }
     if (rec && rec.stop){
       confirmModal({ title:'Запись уже идёт', text:'Остановить и сохранить текущую запись, затем начать новую?', okText:'Сохранить и начать новую', danger:true }).then(ok=>{ if(!ok) return; rec.stop(); setTimeout(openRecord, 700); });
@@ -634,7 +544,7 @@
     openWinModal({ title:'Запись экрана', icon:'app', narrow:true, locked:true, backdrop:true, backdropBlur:false,
       body:`<div class="stack" style="gap:10px"><p class="small muted" style="margin:0">Браузер попросит выбрать вкладку или окно для записи. Конфиденциальные данные маскируются.</p><label class="check"><input type="checkbox" id="self-mic"><span class="box"></span><span>Записывать микрофон</span></label><p class="tiny faint" style="margin:0">Микрофон — единственное, на что система может попросить разрешение.</p></div>`,
       footer:'<button class="btn btn--ghost" data-x>Отмена</button><button class="btn btn--primary" data-start>Начать запись</button>',
-      onMount:(m,c)=>{ m.querySelector('[data-x]').onclick=c; m.querySelector('[data-start]').onclick=()=>{ const mic=!!m.querySelector('#self-mic').checked; c(); startSelfRecording(mic); }; }
+      onMount:(m,c)=>{ m.querySelector('[data-x]').onclick=c; m.querySelector('[data-start]').onclick=()=>{ const mic=!!m.querySelector('#self-mic').checked; c(); if (onStart) onStart(); startSelfRecording(mic); }; }
     });
   }
 
