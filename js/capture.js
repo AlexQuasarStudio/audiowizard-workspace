@@ -619,7 +619,8 @@
       mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
       const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${22*scale}px system-ui`;c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
-      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); actx.restore(); };
+      let hoverBox = null;
+      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); if (hoverBox){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
       let busy=false;
       /* Кадр записи: камера (наезд) → рисунки → волны от кликов. */
       const paintRipple = (c, r, scale) => {
@@ -656,7 +657,11 @@
           /* Плавный наезд: к центру выбранной области, 520 мс с easing. */
           const p = Math.min(1, (performance.now() - zoom.t0) / 520);
           const e = 1 - Math.pow(1 - p, 3);
-          const cx = (zoom.x + zoom.w / 2) * vw, cy = (zoom.y + zoom.h / 2) * vh;
+          /* Кроп в координатах видео: рамка нарисована в CSS-пикселях,
+             а video.videoWidth — в пикселях кадра (Retina ×2), поэтому
+             без пересчёта кадр уезжал за холст и запись «замирала». */
+          const kx = vw / Math.max(1, innerWidth), ky = vh / Math.max(1, innerHeight);
+          const cx = (zoom.x + zoom.w / 2) * kx, cy = (zoom.y + zoom.h / 2) * ky;
           const z = 1 + (zoom.k - 1) * e;
           ctx.save();
           ctx.translate(canvas.width / 2, canvas.height / 2);
@@ -692,7 +697,7 @@
       $('[data-rundo]',root).onclick=()=>{if(shapes.length){redo.push(shapes.pop());redraw();}};
       $('[data-rredo]',root).onclick=()=>{if(redo.length){shapes.push(redo.pop());redraw();}};
       root.querySelectorAll('[data-rcolor]').forEach(b=>b.onclick=()=>{drawColor=b.dataset.rcolor;root.querySelectorAll('[data-rcolor]').forEach(x=>x.classList.toggle('on',x===b));});
-      root.querySelectorAll('[data-rtool]').forEach(b=>b.onclick=()=>{ tool=b.dataset.rtool; root.querySelectorAll('[data-rtool]').forEach(x=>x.classList.toggle('on',x===b)); anno.style.pointerEvents=(tool==='cursor'||tool==='hand')?'none':'auto'; });
+      root.querySelectorAll('[data-rtool]').forEach(b=>b.onclick=()=>{ tool=b.dataset.rtool; root.querySelectorAll('[data-rtool]').forEach(x=>x.classList.toggle('on',x===b)); anno.style.pointerEvents=(tool==='cursor'||tool==='hand')?'none':'auto'; if (tool!=='select' && hoverBox){ hoverBox=null; redraw(); } });
       const pt=e=>({x:e.clientX,y:e.clientY});
       /* Клик видно на видео: короткая волна-капелька в точке нажатия,
          даже когда инструмент — «Курсор» и событие уходит в приложение. */
@@ -749,8 +754,17 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:var(--panel);border:1px solid var(--accent);border-radius:5px;padding:3px;color:#ff5c5c';document.body.appendChild(inp);inp.focus();const done=()=>{if(inp.value.trim()){shapes.push({tool:'text',x:p.x,y:p.y,text:inp.value.trim(),color:'#ff5c5c'});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
-      anno.addEventListener('pointermove',e=>{if(!drawing)return;const p=pt(e);drawing.w=p.x-drawing.x;drawing.h=p.y-drawing.y;drawing.points.push(p);redraw();});
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:var(--panel);border:1px solid var(--accent);border-radius:5px;padding:3px;color:#ff5c5c;font:700 22px system-ui;min-width:90px';document.body.appendChild(inp);inp.focus();const done=()=>{if(inp.value.trim()){shapes.push({tool:'text',x:p.x,y:p.y,text:inp.value.trim(),color:'#ff5c5c'});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointermove',e=>{
+        if (tool==='select' && !drawing){
+          const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools'));
+          const t=list.find(el=>el && el!==document.documentElement && el!==document.body);
+          const r=t?t.getBoundingClientRect():null;
+          const nb = r?{x:r.left,y:r.top,w:r.width,h:r.height}:null;
+          if (JSON.stringify(nb)!==JSON.stringify(hoverBox)){ hoverBox=nb; redraw(); }
+        } else if (!drawing && hoverBox){ hoverBox=null; redraw(); }
+        if(!drawing)return;const p=pt(e);drawing.w=p.x-drawing.x;drawing.h=p.y-drawing.y;drawing.points.push(p);redraw();});
+      anno.addEventListener('pointerleave',()=>{ if (hoverBox){ hoverBox=null; redraw(); } });
       anno.addEventListener('pointerup',()=>{drawing=null;});
       /* Снимок во время записи: кадр записи без разметки уходит в редактор,
          а запись продолжается — панель одна на оба режима. */
@@ -761,7 +775,8 @@
         const cx0 = c.getContext('2d');
         const fresh = freshFrame();
         if (zoom){
-          const cx = (zoom.x + zoom.w / 2) * vw, cy = (zoom.y + zoom.h / 2) * vh;
+          const kx = vw / Math.max(1, innerWidth), ky = vh / Math.max(1, innerHeight);
+          const cx = (zoom.x + zoom.w / 2) * kx, cy = (zoom.y + zoom.h / 2) * ky;
           cx0.save();
           cx0.translate(c.width / 2, c.height / 2); cx0.scale(zoom.k, zoom.k);
           cx0.translate(-cx * (c.width / vw), -cy * (c.height / vh));
