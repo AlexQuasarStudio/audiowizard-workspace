@@ -99,6 +99,23 @@
   /* Ждём именно остановку курсора: любое движение (и прокрутка, и клавиши)
      откладывает кадр, снимок берётся через idle мс покоя. Потолок нужен,
      чтобы съёмка не зависла, если курсор двигают непрерывно. */
+  /* Последняя позиция курсора: getDisplayMedia не рисует указатель на
+     кадре, поэтому при захвате дорисовываем его сами — в последней точке. */
+  let lastCursor = null;
+  const trackCursor = e => { if (e && typeof e.clientX === 'number'){ lastCursor = { x: e.clientX, y: e.clientY }; } };
+  window.addEventListener('pointermove', trackCursor, { passive:true, capture:true });
+  window.addEventListener('pointerdown', trackCursor, { passive:true, capture:true });
+  const paintCursor = (g, w, h) => {
+    if (!g || !lastCursor) return;
+    const sx = w / Math.max(1, innerWidth), sy = h / Math.max(1, innerHeight);
+    g.save();
+    g.translate(lastCursor.x * sx, lastCursor.y * sy);
+    g.scale(sx * 1.15, sy * 1.15);
+    g.beginPath(); g.moveTo(0,0); g.lineTo(0,18); g.lineTo(4.6,13.8); g.lineTo(7.6,20.4); g.lineTo(10.4,19.2); g.lineTo(7.4,12.6); g.lineTo(13.4,12.4); g.closePath();
+    g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 1.4; g.lineJoin = 'round';
+    g.fill(); g.stroke();
+    g.restore();
+  };
   const waitCursorIdle = (idle = 300, max = 2600) => new Promise(res => {
     let idleTimer = null, capTimer = null, done = false;
     const events = ['pointermove','pointerdown','pointerup','wheel','scroll','keydown','touchmove'];
@@ -180,6 +197,7 @@
       c.width = video.videoWidth || innerWidth * devicePixelRatio;
       c.height = video.videoHeight || innerHeight * devicePixelRatio;
       c.getContext('2d').drawImage(video, 0, 0);
+      paintCursor(c.getContext('2d'), c.width, c.height);
       return c;
     } finally { stream.getTracks().forEach(t => t.stop()); }
   }
@@ -234,7 +252,7 @@
   function openEditor(base, onAttach, guides={xs:[],ys:[],scale:1}) {
     if (shot) shot.root.remove();
     const root = el('div', 'cap-editor');
-    root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div><div class="cap-tools"><button data-tool="cursor" title="Курсор — нажимать элементы приложения под снимком"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-tool="hand" class="on" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-tool="select" title="Выделить">⬚</button><button data-tool="rect" title="Прямоугольник">▭</button><button data-tool="ellipse" title="Эллипс">◯</button><button data-tool="arrow" title="Стрелка">↗</button><button data-tool="pen" title="Маркер">✎</button><button data-tool="text" title="Текст">T</button><span class="spacer"></span><button data-color="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-color="#ffd166" style="color:#ffd166">●</button><button data-color="#4cc9f0" style="color:#4cc9f0">●</button><button data-color="#ffffff" style="color:#fff">●</button><button data-cap-undo title="Отменить">↶</button><button data-cap-redo title="Повторить">↷</button><span class="spacer"></span><span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span><button data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button><button data-cap-rec title="Записать видео" aria-label="Записать видео"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><circle cx="12" cy="12" r="6" fill="#e5484d"/></svg></button>${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}<button data-cap-x title="Закрыть" aria-label="Закрыть">×</button><button class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button></div>`;
+    root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div><div class="cap-tools"><button data-tool="cursor" title="Курсор — нажимать элементы приложения под снимком"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-tool="hand" class="on" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-tool="select" title="Выделить">⬚</button><button data-tool="rect" title="Прямоугольник">▭</button><button data-tool="ellipse" title="Эллипс">◯</button><button data-tool="arrow" title="Стрелка">↗</button><button data-tool="pen" title="Маркер">✎</button><button data-tool="text" title="Текст">T</button><span class="spacer"></span><button data-color="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-color="#ffd166" style="color:#ffd166">●</button><button data-color="#4cc9f0" style="color:#4cc9f0">●</button><button data-color="#ffffff" style="color:#fff">●</button><label class="cap-color-custom" title="Свой цвет"><input type="color" data-color-custom value="#ff5c5c" aria-label="Свой цвет"></label><button data-cap-undo title="Отменить">↶</button><button data-cap-redo title="Повторить">↷</button><span class="spacer"></span><span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span><button data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button><button data-cap-rec title="Записать видео" aria-label="Записать видео"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><circle cx="12" cy="12" r="6" fill="#e5484d"/></svg></button>${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}<button data-cap-x title="Закрыть" aria-label="Закрыть">×</button><button class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button></div>`;
     document.body.appendChild(root);
     const canvas = $('canvas', root), ctx = canvas.getContext('2d');
     /* Масштаб снимка: кнопки − / % / +, Ctrl/⌘+колесо и перетаскивание
@@ -439,6 +457,8 @@
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
     root.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{ if (b.dataset.tool==='crop' && typeof syncCropBtn==='function') syncCropBtn(); shot.tool=b.dataset.tool; root.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('on',x===b)); root.classList.toggle('is-cursor', shot.tool==='cursor'); syncCursor(); });
     root.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{ shot.color=b.dataset.color; root.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('on',x===b)); });
+    const customColor = root.querySelector('[data-color-custom]');
+    if (customColor) customColor.oninput = ()=>{ shot.color = customColor.value; root.querySelectorAll('[data-color]').forEach(x=>x.classList.remove('on')); };
     $('[data-cap-undo]',root).onclick=()=>{ if(shot.shapes.length){ shot.redo.push(shot.shapes.pop()); draw(); } };
     $('[data-cap-redo]',root).onclick=()=>{ if(shot.redo.length){ shot.shapes.push(shot.redo.pop()); draw(); } };
     const keys=e=>{ if(!e.ctrlKey&&!e.metaKey)return; if(e.key==='z'||e.key==='Z'){e.preventDefault();e.stopPropagation(); if(e.shiftKey)$('[data-cap-redo]',root).click(); else $('[data-cap-undo]',root).click();} else if(e.key==='y'||e.key==='Y'){e.preventDefault();e.stopPropagation();$('[data-cap-redo]',root).click();} };
@@ -584,7 +604,7 @@
       await new Promise((res,rej)=>{ video.onloadedmetadata=res; video.onerror=rej; setTimeout(res,1200); });
       await video.play();
       const vw=video.videoWidth||innerWidth*devicePixelRatio, vh=video.videoHeight||innerHeight*devicePixelRatio;
-      const root=el('div','cap-rec-live'); root.innerHTML='<canvas class="cap-anno"></canvas><div class="cap-tools cap-rec-tools"><button data-rtool="cursor" class="on" title="Курсор — нажимать приложение"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-rtool="hand" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-rtool="select" title="Выделить элемент">□</button><button data-rtool="rect" title="Рамка">□</button><button data-rtool="ellipse" title="Эллипс">○</button><button data-rtool="arrow" title="Стрелка">↗</button><button data-rtool="pen" title="Маркер">✎</button><button data-rtool="text" title="Текст">T</button><span class="spacer"></span><button data-rcolor="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-rcolor="#ffd166" style="color:#ffd166">●</button><button data-rcolor="#4cc9f0" style="color:#4cc9f0">●</button><button data-rundo title="Отменить">↶</button><button data-rredo title="Повторить">↷</button><button data-rclear title="Очистить">⌫</button></div>';
+      const root=el('div','cap-rec-live'); root.innerHTML='<canvas class="cap-anno"></canvas><div class="cap-tools cap-rec-tools"><button data-rtool="cursor" class="on" title="Курсор — нажимать приложение"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-rtool="hand" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-rtool="select" title="Выделить элемент">□</button><button data-rtool="rect" title="Рамка">□</button><button data-rtool="ellipse" title="Эллипс">○</button><button data-rtool="arrow" title="Стрелка">↗</button><button data-rtool="pen" title="Маркер">✎</button><button data-rtool="text" title="Текст">T</button><span class="spacer"></span><button data-rcolor="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-rcolor="#ffd166" style="color:#ffd166">●</button><button data-rcolor="#4cc9f0" style="color:#4cc9f0">●</button><label class="cap-color-custom" title="Свой цвет"><input type="color" data-rcolor-custom value="#ff5c5c" aria-label="Свой цвет"></label><button data-rundo title="Отменить">↶</button><button data-rredo title="Повторить">↷</button><button data-rclear title="Очистить">⌫</button></div>';
       document.body.appendChild(root);
       const anno=$('.cap-anno',root); anno.width=innerWidth*devicePixelRatio; anno.height=innerHeight*devicePixelRatio; anno.style.width=innerWidth+'px'; anno.style.height=innerHeight+'px';
       const actx=anno.getContext('2d'); let tool='cursor', shapes=[], redo=[], drawing=null, drawColor='#ff5c5c';
@@ -635,6 +655,7 @@
         const g = c.getContext('2d');
         if (video && video.videoWidth) g.drawImage(video, 0, 0, c.width, c.height);
         else g.drawImage(canvas, 0, 0);
+        paintCursor(g, c.width, c.height);
         return c;
       };
       const pump=()=>{
@@ -684,6 +705,8 @@
       $('[data-rundo]',root).onclick=()=>{if(shapes.length){redo.push(shapes.pop());redraw();}};
       $('[data-rredo]',root).onclick=()=>{if(redo.length){shapes.push(redo.pop());redraw();}};
       root.querySelectorAll('[data-rcolor]').forEach(b=>b.onclick=()=>{drawColor=b.dataset.rcolor;root.querySelectorAll('[data-rcolor]').forEach(x=>x.classList.toggle('on',x===b));});
+      const customRColor = root.querySelector('[data-rcolor-custom]');
+      if (customRColor) customRColor.oninput = ()=>{ drawColor = customRColor.value; root.querySelectorAll('[data-rcolor]').forEach(x=>x.classList.remove('on')); };
       root.querySelectorAll('[data-rtool]').forEach(b=>b.onclick=()=>{ tool=b.dataset.rtool; root.querySelectorAll('[data-rtool]').forEach(x=>x.classList.toggle('on',x===b)); anno.style.pointerEvents=(tool==='cursor'||tool==='hand')?'none':'auto'; if (tool!=='select' && hoverBox){ hoverBox=null; redraw(); } });
       const pt=e=>({x:e.clientX,y:e.clientY});
       /* Клик видно на видео: короткая волна-капелька в точке нажатия,

@@ -2007,7 +2007,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1622");mask-image:url("../bg/pattern-ai.svg?v=1622");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1623");mask-image:url("../bg/pattern-ai.svg?v=1623");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2093,7 +2093,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1622");mask-image:url("../bg/pattern-ai.svg?v=1622");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1623");mask-image:url("../bg/pattern-ai.svg?v=1623");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3281,3 +3281,7 @@ body.zen .chats-layout .chat-msgs{padding-top:max(var(--chat-pad-top,73px), var(
 .msg__video{display:block;width:100%;max-width:360px;max-height:420px;border-radius:12px;margin:2px 0 4px;background:#000;object-fit:contain}
 .msg__audio{display:block;width:100%;min-width:220px;max-width:340px;margin:2px 0 4px}
 .msg__video::-webkit-media-controls-panel,.msg__audio::-webkit-media-controls-panel{border-radius:12px}
+
+/* Свой цвет в палитре инструментов захвата */
+.cap-color-custom{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;overflow:hidden;border:1px solid var(--border-2);cursor:pointer;background:conic-gradient(#ff5c5c,#ffd166,#4cc9f0,#a78bfa,#ff5c5c);position:relative;flex:none}
+.cap-color-custom input{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);opacity:0;cursor:pointer;border:0;padding:0}
