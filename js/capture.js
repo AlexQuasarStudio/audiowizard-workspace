@@ -1094,8 +1094,8 @@
       const endRecDraw = ()=>{ drawing=null; if (dragShape){ dragShape=null; if (tool==='hand') anno.style.cursor='grab'; } };
       anno.addEventListener('pointerup',endRecDraw);
       anno.addEventListener('pointercancel',endRecDraw);
-      /* Снимок во время записи: кадр записи без разметки уходит в редактор,
-         а запись продолжается — панель одна на оба режима. */
+      /* Снимок во время записи сразу сохраняется файлом, без второй панели:
+         запись продолжается, кадр учитывает текущий зум. */
       $('[data-recsnap]', bar).onclick = () => {
         /* Свежий кадр из видеопотока, а не последний отрисованный на холсте:
            иначе при возврате с зума остаётся старая картинка. */
@@ -1113,17 +1113,8 @@
         } else {
           cx0.drawImage(fresh, 0, 0);
         }
-        const k = c.width / Math.max(1, innerWidth);
-        const xs = new Set(), ys = new Set();
-        [...document.querySelectorAll('body *')].forEach(n => {
-          if (n.closest('.cap-editor,.cap-tools,.cap-rec-live,.cap-rec-bar,.cap-picker,.cap-zoom-pick')) return;
-          const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
-          if (r.width < 6 || r.height < 6) return;
-          if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return;
-          [r.left, r.right, r.left + r.width/2].forEach(v => xs.add(Math.round(v*k)));
-          [r.top, r.bottom, r.top + r.height/2].forEach(v => ys.add(Math.round(v*k)));
-        });
-        openEditor(c, null, { xs:[...xs], ys:[...ys], scale:k });
+        download(c.toDataURL('image/jpeg', .86), 'audiowizard-shot-'+Date.now()+'.jpg');
+        notice('Снимок сохранён','ok');
       };
       $('[data-rzoom]', bar).onclick = startZoomPick;
       /* cancelled = прервать без сохранения: чанки выбрасываем, файл не

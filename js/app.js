@@ -10525,9 +10525,10 @@ const cm = root.querySelector('.chat-main');
     }
     function keysHTML(){
       const mobile = window.matchMedia && window.matchMedia('(max-width:960px)').matches;
+      const cur = user();
       const defs = [
         ['Поиск / палетка команд','search'],
-        ['Новый заказ','newOrder'],
+        ...(cur && cur.role !== 'executor' ? [['Новый заказ','newOrder']] : []),
         ['Настройки','settings'],
         ['Переключить тему','theme'],
         ...(!mobile ? [['Полноэкранный режим','zen']] : [])
@@ -12696,7 +12697,7 @@ function initPWA(){
       setTimeout(() => { const el = document.getElementById('head-search-input'); if (el) el.focus(); }, 40);
       if (i) i.focus();
     } },
-    newOrder: () => { if (user() && ['admin','top_manager','manager','client'].includes(user().role)){ if (window.runQuickSel) window.runQuickSel(); else CRM.openOrderForm(); } },
+    newOrder: () => { if (user() && ['admin','top_manager','manager','client'].includes(user().role)){ if (typeof CRM !== 'undefined' && CRM.openOrderForm) CRM.openOrderForm(); } },
     settings: () => { if (user()) go('settings'); },
     theme: () => { if (user()) cycleTheme(); },
     zen: () => { if (user()) toggleZen(); }
