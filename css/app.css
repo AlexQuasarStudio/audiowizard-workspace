@@ -2013,7 +2013,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1632");mask-image:url("../bg/pattern-ai.svg?v=1632");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1633");mask-image:url("../bg/pattern-ai.svg?v=1633");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2099,7 +2099,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1632");mask-image:url("../bg/pattern-ai.svg?v=1632");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1633");mask-image:url("../bg/pattern-ai.svg?v=1633");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3050,6 +3050,8 @@ body.cap-palette-open .cap-privacy-pill{opacity:0;pointer-events:none;transform:
 .cap-color-btn.on{background:var(--accent-soft);color:var(--accent)}
 .cap-tools button{width:34px;height:34px;border:0;border-radius:9px;background:none;color:var(--text);font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .cap-tools button:hover,.cap-tools button.on{background:var(--accent-soft);color:var(--accent)}
+.cap-tools [data-cap-attach]{width:auto!important;height:34px!important;padding:0 12px!important;border-radius:10px!important;font-size:12.5px!important;font-weight:700;line-height:1;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--accent-soft)!important;color:var(--accent)!important}
+.cap-tools [data-cap-attach]:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)!important;color:var(--accent)!important}
 .cap-tools .spacer{width:8px}
 .cap-shot-bar .cap-crop-apply,.cap-tools .cap-crop-apply{width:34px!important;height:34px!important;border-radius:9px!important;background:var(--green,#30a46c)!important;color:#fff!important;font-size:16px!important;font-weight:800}
 /* Панель снимка — поверх кадра, как у записи: не отнимает высоту у сцены

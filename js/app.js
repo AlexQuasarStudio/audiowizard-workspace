@@ -4859,16 +4859,17 @@ ex.innerHTML = avatarHTML(user(), '');
     };
     chatScrollGuardRaf = requestAnimationFrame(step);
   }
-  function layoutMessageMeta(scope){
+  function layoutMessageMeta(scope, animate = true, preRects = null){
     const rootEl = scope || document;
     const scrollStates = captureChatScroll(rootEl);
     const bubbles = [...rootEl.querySelectorAll('.msg__bubble')];
     const states = bubbles.map(b => {
-      const r = b.getBoundingClientRect();
+      const pre = preRects && preRects.get(b);
+      const r = pre || b.getBoundingClientRect();
       const tr = b.style.transition;
       if (b.__metaAnim){ try { b.__metaAnim.cancel(); } catch(e){} b.__metaAnim = null; }
       b.style.transition = 'none';
-      return { b, prevW: r.width, tr };
+      return { b, prevW: r.width, prevH: r.height, tr };
     });
     let animated = false;
     try {
@@ -4878,15 +4879,20 @@ ex.innerHTML = avatarHTML(user(), '');
       const next = states.map(({ b }) => b.getBoundingClientRect());
       restoreChatScroll(scrollStates);
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      states.forEach(({ b, prevW, tr }, i) => {
-        const nextW = next[i].width;
+      states.forEach(({ b, prevW, prevH, tr }, i) => {
+        const nextW = next[i].width, nextH = next[i].height;
         const m = b.closest('.msg');
-        const finish = () => { b.style.transition = tr || ''; };
-        if (reduce || !b.animate || nextW <= prevW + .5){ finish(); return; }
+        const finish = () => { b.style.overflow = ''; b.style.transition = tr || ''; };
+        if (!animate || reduce || !b.animate){ finish(); return; }
+        const frames = [{}, {}];
+        let doAnim = false;
+        if (nextW > prevW + .5){ frames[0].minWidth = prevW + 'px'; frames[1].minWidth = nextW + 'px'; doAnim = true; }
+        if (Math.abs(nextH - prevH) > .5){ frames[0].height = prevH + 'px'; frames[1].height = nextH + 'px'; b.style.overflow = 'hidden'; doAnim = true; }
+        if (!doAnim){ finish(); return; }
         const opts = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
-        const anim = b.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
+        const anim = b.animate(frames, opts);
         let animM = null;
-        if (m && m.animate) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
+        if (m && m.animate && nextW > prevW + .5) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
         animated = true;
         const done = () => {
           if (b.__metaAnim !== anim) return;
@@ -4900,7 +4906,7 @@ ex.innerHTML = avatarHTML(user(), '');
       });
       if (animated) guardChatScroll(scrollStates, 260);
     } catch(e){
-      states.forEach(({ b, tr }) => { b.style.transition = tr || ''; });
+      states.forEach(({ b, tr }) => { b.style.transition = tr || ''; b.style.overflow = ''; });
       restoreChatScroll(scrollStates);
     }
   }
@@ -6059,7 +6065,7 @@ const cm = root.querySelector('.chat-main');
         });
       })();
       const box = $('#chat-msgs', root);
-      if (box){ layoutMessageMeta(box); scheduleBalanceReactions(); }
+      if (box){ layoutMessageMeta(box, false); scheduleBalanceReactions(); }
       const hideUntilReady = box && lastRenderedChat !== c.id;
       if (box) lastRenderedChat = c.id;
       if (hideUntilReady) box.style.visibility = 'hidden';
@@ -7502,8 +7508,7 @@ const cm = root.querySelector('.chat-main');
         const rBtn = e.target.closest('[data-react]');
         if (rBtn){
           const [mid, em] = rBtn.dataset.react.split('|');
-          const prevH = bubbleHeightOf(mid);
-          const prevW = bubbleWidthOf(mid);
+          const prevRect = bubblePre(mid);
           const m = S.messages.find(x=>x.id===mid);
           m.reactions = m.reactions||{};
           m.reactions[em] = m.reactions[em]||[];
@@ -7521,24 +7526,23 @@ const cm = root.querySelector('.chat-main');
                сообщения дёргались. Убираем только пилюлю и её строку. */
             setTimeout(()=>{
               const row = rBtn.closest('.msg__reactions');
+              const msgEl = rBtn.closest('.msg');
               rBtn.remove();
               /* Отступ под строку реакций снимаем классом, а не удалением
                  узла: так он уходит плавно вместе с margin-bottom. */
-              const msgEl = rBtn.closest('.msg');
               if (row && !row.querySelector('.react-pill')){
                 row.classList.add('is-gone');
                 if (msgEl) msgEl.classList.add('msg--noreact');
-                setTimeout(()=>{ row.remove(); if (msgEl) msgEl.classList.remove('msg--noreact'); }, 220);
+                setTimeout(()=>{ row.remove(); if (msgEl) msgEl.classList.remove('msg--noreact'); relayoutReaction(mid, prevRect); }, 220);
               }
               restoreInlineTime(mid);
-              animateBubbleHeight(mid, prevH);
-              animateBubbleWidth(mid, prevW);
+              relayoutReaction(mid, prevRect);
             }, 190);
           } else {
             patchReactionPill(rBtn, ids, em);
             sortReactionRow(rBtn.closest('.msg__reactions'), m);
             rBtn.classList.toggle('on', ids.includes(u.id));
-            animateBubbleWidth(mid, prevW);
+            relayoutReaction(mid, prevRect);
           }
           return;
         }
@@ -7629,38 +7633,72 @@ const cm = root.querySelector('.chat-main');
         const m = S.messages.find(x=>x.id===el.dataset.msg);
         if (!m) return;
         const toggleReaction = (em)=>{
-          const prevH = bubbleHeightOf(m.id);
-          const prevW = bubbleWidthOf(m.id);
+          const prevRect = bubblePre(m.id);
           m.reactions = m.reactions || {};
           m.reactions[em] = m.reactions[em] || [];
           const idx = m.reactions[em].indexOf(u.id);
           idx>=0 ? m.reactions[em].splice(idx,1) : m.reactions[em].push(u.id);
           if (!m.reactions[em].length) delete m.reactions[em];
           saveState();
-          /* Точечно: аватары ↔ цифра плавно, без перерисовки ленты */
+          /* Точечно: без перерисовки ленты, только нужный пузырь. */
           const pill = box.querySelector('.react-pill[data-react="' + m.id + '|' + em + '"]');
           const ids = m.reactions[em] || [];
           if (!ids.length){
-            const done = ()=>{ renderChat(); setTimeout(()=>{ try { window.__fitTails && window.__fitTails(document); } catch(e){} }, 60); animateBubbleHeight(m.id, prevH); animateBubbleWidth(m.id, prevW); };
-            if (pill){ pill.classList.add('react-fade'); setTimeout(done, 190); }
-            else done();
+            if (pill){
+              pill.classList.add('react-fade');
+              setTimeout(()=>{
+                const row = pill.closest('.msg__reactions');
+                const msgEl = pill.closest('.msg');
+                pill.remove();
+                if (row && !row.querySelector('.react-pill')){
+                  row.classList.add('is-gone');
+                  if (msgEl) msgEl.classList.add('msg--noreact');
+                  setTimeout(()=>{ row.remove(); if (msgEl) msgEl.classList.remove('msg--noreact'); relayoutReaction(m.id, prevRect); }, 220);
+                }
+                restoreInlineTime(m.id);
+                relayoutReaction(m.id, prevRect);
+              }, 190);
+            } else relayoutReaction(m.id, prevRect);
             return;
           }
           if (pill){
-            /* Лицо реакции меняется внутри границ пилюли, поэтому пузырь
-               не пересчитывает ширину и не «дёргается» на каждый клик. */
             patchReactionPill(pill, ids, em);
             sortReactionRow(pill.closest('.msg__reactions'), m);
             pill.classList.toggle('on', ids.includes(u.id));
+            relayoutReaction(m.id, prevRect);
           } else {
-            renderChat();
-            animateBubbleHeight(m.id, prevH);
-            animateBubbleWidth(m.id, prevW);
-            requestAnimationFrame(()=>{
-              const np = root.querySelector('.react-pill[data-react="' + m.id + '|' + em + '"]')
-                || document.querySelector('.react-pill[data-react="' + m.id + '|' + em + '"]');
-              if (np) np.classList.add('react-pill--in');
-            });
+            const msgEl = box.querySelector('.msg[data-msg="' + m.id + '"]');
+            const bubble = msgEl && msgEl.querySelector('.msg__bubble');
+            if (bubble){
+              const foot = bubble.querySelector('.msg__foot');
+              const txt = bubble.querySelector('.txt');
+              let row = foot ? foot.querySelector('.msg__reactions') : bubble.querySelector(':scope > .msg__meta-row > .msg__reactions');
+              if (!row){
+                row = document.createElement('div');
+                row.className = 'msg__reactions';
+                if (foot) foot.insertBefore(row, foot.firstChild);
+                else {
+                  const metaRow = document.createElement('div');
+                  metaRow.className = 'msg__meta-row';
+                  metaRow.appendChild(row);
+                  const t = txt && txt.querySelector('.time');
+                  if (t){
+                    t.classList.add('time--in');
+                    const tm = t.closest('.msg__meta');
+                    metaRow.appendChild(t);
+                    if (tm && !tm.querySelector('.time')) tm.remove();
+                  }
+                  if (txt && txt.insertAdjacentElement) txt.insertAdjacentElement('afterend', metaRow);
+                  else bubble.appendChild(metaRow);
+                }
+              }
+              if (row) row.insertAdjacentHTML('beforeend', `<button class="react-pill on react-pill--in" data-react="${m.id}|${em}" title="Реакция ${em}">${em}<span class="react-face">${reactionFaceHtml(ids, em)}</span></button>`);
+              if (msgEl) msgEl.classList.add('msg--reacting');
+              relayoutReaction(m.id, prevRect);
+              setTimeout(()=>{ try { window.__fitTails && window.__fitTails(bubble); } catch(e){} }, 40);
+            } else {
+              renderChat();
+            }
           }
         };
         const repliesToThis = S.messages.filter(x=>x.chat_id===c.id && x.reply_to===m.id).sort((a,b)=>a.created_at-b.created_at);
@@ -7817,6 +7855,20 @@ const cm = root.querySelector('.chat-main');
         }
       });
        /* Двойной клик по сообщению: поставить/убрать реакцию 👍 с анимацией */
+    const bubblePre = (mid) => {
+      const el = box && box.querySelector('.msg[data-msg="' + mid + '"] .msg__bubble');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    };
+    const relayoutReaction = (mid, pre) => {
+      const msgEl = box && box.querySelector('.msg[data-msg="' + mid + '"]');
+      const bubble = msgEl && msgEl.querySelector('.msg__bubble');
+      if (!bubble) return;
+      const r = pre || bubble.getBoundingClientRect();
+      const map = new Map([[bubble, { width: r.width, height: r.height }]]);
+      layoutMessageMeta(box, true, map);
+    };
     const rerenderKeepScroll = ()=>{
       const sc = box ? box.scrollTop : 0;
       const wasBottom = box ? (box.scrollHeight - box.scrollTop - box.clientHeight) < 90 : false;
@@ -7830,8 +7882,7 @@ const cm = root.querySelector('.chat-main');
       if (!el2) return;
       const mm = S.messages.find(x=>x.id===el2.dataset.msg);
       if (!mm) return;
-      const prevH = bubbleHeightOf(mm.id);
-      const prevW = bubbleWidthOf(mm.id);
+      const prevRect = bubblePre(mm.id);
       mm.reactions = mm.reactions || {};
       const arr = mm.reactions['👍'] = mm.reactions['👍'] || [];
       const i = arr.indexOf(u.id);
@@ -7844,7 +7895,7 @@ const cm = root.querySelector('.chat-main');
         patchReactionPill(pill, arr, '👍');
         sortReactionRow(pill.closest('.msg__reactions'), mm);
         pill.classList.toggle('on', arr.includes(u.id));
-        animateBubbleWidth(mm.id, prevW);
+        relayoutReaction(mm.id, prevRect);
       } else if (!arr.length && pill){
         pill.classList.add('react-fade');
         el2.classList.add('msg--reacting');
@@ -7854,11 +7905,10 @@ const cm = root.querySelector('.chat-main');
           if (row && !row.querySelector('.react-pill')){
             row.classList.add('is-gone');
             el2.classList.add('msg--noreact');
-            setTimeout(()=>{ row.remove(); el2.classList.remove('msg--noreact'); }, 220);
+            setTimeout(()=>{ row.remove(); el2.classList.remove('msg--noreact'); relayoutReaction(mm.id, prevRect); }, 220);
           }
           restoreInlineTime(mm.id);
-          animateBubbleHeight(mm.id, prevH);
-          animateBubbleWidth(mm.id, prevW);
+          relayoutReaction(mm.id, prevRect);
         }, 190);
       } else if (arr.length){
         /* Первая реакция: достраиваем строку реакций на месте, без перерисовки
@@ -7894,15 +7944,14 @@ const cm = root.querySelector('.chat-main');
           if (row) row.insertAdjacentHTML('beforeend',
             `<button class="react-pill on react-pill--in" data-react="${mm.id}|👍" title="Реакция 👍">👍<span class="react-face">${reactionFaceHtml(arr, '👍')}</span></button>`);
           el2.classList.add('msg--reacting');
-          animateBubbleHeight(mm.id, prevH);
-          animateBubbleWidth(mm.id, prevW);
+          relayoutReaction(mm.id, prevRect);
           setTimeout(()=>{ try { window.__fitTails && window.__fitTails(bubble); } catch(e){} }, 40);
         } else {
           rerenderKeepScroll();
         }
       } else {
         rerenderKeepScroll();
-        animateBubbleWidth(mm.id, prevW);
+        relayoutReaction(mm.id, prevRect);
       }
       setTimeout(()=>el2.classList.remove('msg--reacting'), 1300);
     };
