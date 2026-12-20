@@ -4753,6 +4753,11 @@ ex.innerHTML = avatarHTML(user(), '');
     const colMax = Math.max(120, grpMax - av);
     return Math.min(560, colMax * 0.92);
   }
+  function setBubbleMin(b, val){
+    b.style.minWidth = val || '';
+    const m = b.closest('.msg');
+    if (m) m.style.minWidth = val || '';
+  }
   function fitMetaBox(b, contentNeeded){
     const cs = getComputedStyle(b);
     const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
@@ -4760,7 +4765,7 @@ ex.innerHTML = avatarHTML(user(), '');
     const maxTotal = maxBubbleWidth(b);
     const maxContent = Math.max(20, maxTotal - pad - extra);
     const content = Math.min(contentNeeded, maxContent);
-    b.style.minWidth = Math.ceil(cs.boxSizing === 'border-box' ? content + pad + extra : content) + 'px';
+    setBubbleMin(b, Math.ceil(cs.boxSizing === 'border-box' ? content + pad + extra : content) + 'px');
     return content;
   }
   function fitReactionWidths(scope){
@@ -4771,7 +4776,7 @@ ex.innerHTML = avatarHTML(user(), '');
       const time = row.querySelector('.time');
       const pills = rx ? [...rx.querySelectorAll('.react-pill')] : [];
       if (!rx || !time || !pills.length) return;
-      b.style.minWidth = '';
+      setBubbleMin(b, '');
       const rs = getComputedStyle(row);
       const gap = parseFloat(rs.columnGap) || parseFloat(rs.gap) || 6;
       const widths = pills.map(p => p.getBoundingClientRect().width).concat([time.getBoundingClientRect().width]);
@@ -4787,7 +4792,7 @@ ex.innerHTML = avatarHTML(user(), '');
       const txt = b.querySelector('.txt'); if (!txt) return;
       const meta = txt.querySelector('.msg__meta'); if (!meta) return;
       if (b.querySelector('.msg__foot')) return;
-      b.style.minWidth = '';
+      setBubbleMin(b, '');
       const nodes = [...txt.childNodes].filter(n => n !== meta && (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('msg__meta'))));
       if (!nodes.length) return;
       const range = document.createRange();
@@ -4806,24 +4811,49 @@ ex.innerHTML = avatarHTML(user(), '');
       const gap = parseFloat(ms.marginLeft) || 8;
       const contentNeeded = Math.ceil(textW + gap + mr.width) + 9;
       const maxContent = maxBubbleWidth(b) - pad - extra;
-      if (contentNeeded <= maxContent) b.style.minWidth = Math.ceil(cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded) + 'px';
+      if (contentNeeded <= maxContent) setBubbleMin(b, Math.ceil(cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded) + 'px');
     });
   }
   function layoutMessageMeta(scope){
     const rootEl = scope || document;
-    /* Во время расчёта отключаем transition min-width: иначе замеры идут по
-       ещё не расширенному пузырю, раскладка срабатывает повторно и короткие
-       пузыри дёргаются/прыгают. */
     const bubbles = [...rootEl.querySelectorAll('.msg__bubble')];
-    const prev = bubbles.map(b => b.style.transition);
-    bubbles.forEach(b => { b.style.transition = 'none'; });
+    const states = bubbles.map(b => {
+      const r = b.getBoundingClientRect();
+      const tr = b.style.transition;
+      if (b.__metaAnim){ try { b.__metaAnim.cancel(); } catch(e){} b.__metaAnim = null; }
+      b.style.transition = 'none';
+      return { b, prevW: r.width, prevH: r.height, tr };
+    });
     try {
+      states.forEach(({ b }) => setBubbleMin(b, ''));
       fitReactionWidths(scope);
       balanceReactionMeta(scope);
       fitInlineMeta(scope);
-      bubbles.forEach(b => { void b.offsetWidth; });
-    } finally {
-      bubbles.forEach((b, i) => { b.style.transition = prev[i] || ''; });
+      const next = states.map(({ b }) => b.getBoundingClientRect());
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      states.forEach(({ b, prevW, prevH, tr }, i) => {
+        const nr = next[i], nextW = nr.width, nextH = nr.height;
+        const m = b.closest('.msg');
+        const finish = () => { b.style.overflow = ''; b.style.transition = tr || ''; };
+        if (reduce || !b.animate || (Math.abs(nextW - prevW) < .5 && Math.abs(nextH - prevH) < .5)){ finish(); return; }
+        const frames = [{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }];
+        if (Math.abs(nextH - prevH) >= .5){ frames[0].height = prevH + 'px'; frames[1].height = nextH + 'px'; b.style.overflow = 'hidden'; }
+        const opts = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
+        const anim = b.animate(frames, opts);
+        let animM = null;
+        if (m && m.animate) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
+        const done = () => {
+          if (b.__metaAnim !== anim) return;
+          b.__metaAnim = null;
+          try { if (animM) animM.cancel(); } catch(e){}
+          finish();
+        };
+        b.__metaAnim = anim;
+        anim.onfinish = done;
+        anim.oncancel = () => { if (b.__metaAnim === anim){ b.__metaAnim = null; finish(); } };
+      });
+    } catch(e){
+      states.forEach(({ b, tr }) => { b.style.transition = tr || ''; b.style.overflow = ''; });
     }
   }
   function scheduleBalanceReactions(){

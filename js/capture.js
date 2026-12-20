@@ -463,7 +463,7 @@
     if (live) root.classList.add('is-cursor');
     toolbar = wireAnnotTools(root, {
       getTool:()=>shot.tool,
-      setTool:t=>{ shot.tool=t; root.classList.toggle('is-cursor', t==='cursor'); if (t!=='select'){ hoverTarget=null; hoverCur=null; hoverAlpha=0; shot.hoverBox=null; } syncCursor(); draw(); },
+      setTool:t=>{ shot.tool=t; root.classList.toggle('is-cursor', t==='cursor'); if (t!=='select'){ hoverTarget=null; hoverCur=null; hoverAlpha=0; shot.hoverBox=null; } if (t!=='hand') setHandHover(null); syncCursor(); draw(); },
       getColor:()=>shot.color,
       setColor:c=>{ shot.color=c; },
       getFontSize:()=>shot.fontSize || TEXT_PT,
@@ -484,6 +484,22 @@
     applyView();
     const bbox = sh => {
       if (sh.tool === 'pen' && sh.points && sh.points.length){ const xs=sh.points.map(p=>p.x), ys=sh.points.map(p=>p.y); return {x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}; }
+      if (sh.tool === 'text'){
+        const k = sh.k || 1, m = document.createElement('canvas').getContext('2d');
+        let w = 0, h = (sh.fs || TEXT_PT) * k;
+        if (sh.runs && sh.runs.length){
+          sh.runs.forEach(r => {
+            const fs = (r.fs || sh.fs || TEXT_PT) * k;
+            m.font = `700 ${fs}px ${TEXT_FONT}`;
+            w += m.measureText(r.t || '').width;
+            h = Math.max(h, fs);
+          });
+        } else {
+          m.font = `700 ${h}px ${TEXT_FONT}`;
+          w = m.measureText(sh.text || '').width;
+        }
+        return { x:sh.x||0, y:sh.y||0, w:Math.max(12, w), h:Math.max(12, h * 1.2) };
+      }
       return { x:sh.x||0, y:sh.y||0, w:sh.w||0, h:sh.h||0 };
     };
     const drawShape = (x, sh) => {
@@ -522,6 +538,7 @@
       }
       x.restore();
     };
+    let handHover = null, handHoverA = 0, handHoverRaf = 0;
     const draw = () => {
       if (shot.base) ctx.drawImage(shot.base, 0, 0);
       else ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -530,6 +547,18 @@
         ctx.clearRect(c.x,c.y,c.w,c.h); ctx.drawImage(shot.base,c.x,c.y,c.w,c.h,c.x,c.y,c.w,c.h);
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([7,4]); ctx.strokeRect(c.x,c.y,c.w,c.h); ctx.restore();
       }
+      if (handHover && handHoverA > .01 && shot.tool === 'hand'){
+        const hb = bbox(handHover), pd = 4;
+        const x = hb.x - pd, y = hb.y - pd, w = hb.w + pd * 2, h = hb.h + pd * 2;
+        ctx.save();
+        ctx.globalAlpha = handHoverA * .9;
+        ctx.fillStyle = 'rgba(76,201,240,.12)';
+        ctx.strokeStyle = 'rgba(76,201,240,.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, 6); else ctx.rect(x, y, w, h);
+        ctx.fill(); ctx.stroke(); ctx.restore();
+      }
       shot.shapes.forEach(sh=>drawShape(ctx,sh));
       /* Рамка-превью элемента под курсором — тонкая, чтобы не путать с выделением. */
       if (shot.hoverBox && shot.tool === 'select'){
@@ -537,11 +566,10 @@
         ctx.save(); ctx.globalAlpha = (shot.hoverAlpha == null ? 1 : shot.hoverAlpha); ctx.strokeStyle = 'rgba(76,201,240,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([4,3]);
         ctx.strokeRect(hb.x, hb.y, hb.w, hb.h); ctx.restore();
       }
-      if (shot.snapLines){ ctx.save(); ctx.strokeStyle='#ff4fa3'; ctx.lineWidth=1.5; ctx.setLineDash([6,4]); shot.snapLines.forEach(l=>{ctx.beginPath(); if(l.axis==='x'){ctx.moveTo(l.v,0);ctx.lineTo(l.v,canvas.height);} else {ctx.moveTo(0,l.v);ctx.lineTo(canvas.width,l.v);} ctx.stroke();}); ctx.restore(); }
       if (shot.sel){ const bb=bbox(shot.sel); ctx.save(); { const sel0=shot.sel; const c0={x:bb.x+bb.w/2,y:bb.y+bb.h/2}; if(sel0.rot){ ctx.translate(c0.x,c0.y); ctx.rotate(sel0.rot); ctx.translate(-c0.x,-c0.y); } } const pulse = .5 + .5*Math.sin(performance.now()/320); const t0 = shot.sel.t0 || (shot.sel.t0 = performance.now()); const rise = Math.min(1, (performance.now()-t0)/180); ctx.globalAlpha = rise; ctx.strokeStyle=`rgba(76,201,240,${.72+.28*pulse})`; ctx.lineWidth=2; ctx.setLineDash([5,4]); ctx.strokeRect(bb.x,bb.y,bb.w,bb.h); ctx.setLineDash([]); [[bb.x,bb.y],[bb.x+bb.w,bb.y],[bb.x,bb.y+bb.h],[bb.x+bb.w,bb.y+bb.h]].forEach(p=>{ctx.fillStyle='#fff';ctx.fillRect(p[0]-4,p[1]-4,8,8);ctx.strokeRect(p[0]-4,p[1]-4,8,8);}); const rx=bb.x+bb.w/2, ry=bb.y-22; ctx.beginPath(); ctx.arc(rx,ry,5,0,Math.PI*2); ctx.fillStyle='#4cc9f0'; ctx.fill(); ctx.restore(); }
     };
     let drag = null;
-    const snap = p => { const th=9*shot.guides.scale; let bestX=null,bestY=null,dx=th,dy=th; (shot.guides.xs||[]).forEach(v=>{if(Math.abs(p.x-v)<dx){dx=Math.abs(p.x-v);bestX=v;}}); (shot.guides.ys||[]).forEach(v=>{if(Math.abs(p.y-v)<dy){dy=Math.abs(p.y-v);bestY=v;}}); shot.snapLines=[]; if(bestX!=null)shot.snapLines.push({axis:'x',v:bestX}); if(bestY!=null)shot.snapLines.push({axis:'y',v:bestY}); return {x:bestX??p.x,y:bestY??p.y}; };
+    const snap = p => { const th=9*shot.guides.scale; let bestX=null,bestY=null,dx=th,dy=th; (shot.guides.xs||[]).forEach(v=>{if(Math.abs(p.x-v)<dx){dx=Math.abs(p.x-v);bestX=v;}}); (shot.guides.ys||[]).forEach(v=>{if(Math.abs(p.y-v)<dy){dy=Math.abs(p.y-v);bestY=v;}}); return {x:bestX??p.x,y:bestY??p.y}; };
     const pt = e => { const r = canvas.getBoundingClientRect(); return { x:(e.clientX-r.left)*canvas.width/r.width, y:(e.clientY-r.top)*canvas.height/r.height }; };
     /* Рамка-превью: снимок — статичный кадр, поэтому «элемент» под курсором
        выделяем по направляющим из живого DOM (границы всех узлов окна).
@@ -598,6 +626,23 @@
       hoverTarget = r;
       if (!hoverRaf) hoverRaf = requestAnimationFrame(stepHover);
     };
+    const stepHandHover = () => {
+      handHoverRaf = 0;
+      if (!shot) return;
+      if (handHover && shot.tool === 'hand' && !drag && !mode){
+        handHoverA = Math.min(1, handHoverA + .16); draw();
+        if (handHoverA < 1) handHoverRaf = requestAnimationFrame(stepHandHover);
+      } else {
+        handHoverA = Math.max(0, handHoverA - .16);
+        if (handHoverA > .01){ draw(); handHoverRaf = requestAnimationFrame(stepHandHover); }
+        else { handHover = null; handHoverA = 0; draw(); }
+      }
+    };
+    const setHandHover = s => {
+      if (s === handHover) return;
+      handHover = s;
+      if (!handHoverRaf) handHoverRaf = requestAnimationFrame(stepHandHover);
+    };
     const startShape = p => ({ tool:shot.tool, x:p.x, y:p.y, w:0, h:0, color:shot.color, width:shot.line, points:[p] });
     let mode=null, last=null;
     /* Проверка попадания с учётом поворота: точку возвращаем в систему
@@ -643,7 +688,15 @@
         if (viewZoom > 1){ mode='pan'; panning = true; grabbing=true; syncCursor(); lastC={x:e.clientX,y:e.clientY}; canvas.setPointerCapture(e.pointerId); return; }
         return;
       }
-      if (shot.tool === 'text'){ inlineText(p); return; }
+      if (shot.tool === 'text'){
+        const hitText = [...shot.shapes].reverse().find(sh => {
+          if (sh.tool !== 'text') return false;
+          const q = unrot(p, sh), b = bbox(sh);
+          return q.x >= b.x - 6 && q.x <= b.x + b.w + 6 && q.y >= b.y - 6 && q.y <= b.y + b.h + 6;
+        });
+        inlineText(hitText ? { x:hitText.x, y:hitText.y } : p, hitText || null);
+        return;
+      }
       if (shot.tool === 'select'){
         /* Клик по «Выделить» берёт живой элемент под курсором — как в записи. */
         const hb = pickElementRect(e.clientX, e.clientY) || hoverCur || hoverRectAt(p);
@@ -655,6 +708,9 @@
       drag = p; const sh = startShape(p); shot.shapes.push(sh); shot.sel=null; canvas.setPointerCapture(e.pointerId); draw();
     });
     canvas.addEventListener('pointermove', e => {
+      if (shot.tool === 'hand' && !mode && !drag){
+        setHandHover(hit(pt(e)));
+      } else if (handHover){ setHandHover(null); }
       if (shot.tool === 'select' && !mode && !drag){
         setHoverTarget(pickElementRect(e.clientX, e.clientY));
       }
@@ -685,18 +741,25 @@
     });
     const end = () => { drag = null; mode=null; last=null; lastC=null; panning = false; grabbing = false; shot._grab = null; syncCursor(); shot.snapLines=null; draw(); };
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('pointerleave', ()=> setHoverTarget(null));
+    canvas.addEventListener('pointerleave', ()=>{ setHoverTarget(null); setHandHover(null); });
     const keys=e=>{ if(!e.ctrlKey&&!e.metaKey)return; if(e.key==='z'||e.key==='Z'){e.preventDefault();e.stopPropagation(); if(e.shiftKey)$('[data-cap-redo]',root).click(); else $('[data-cap-undo]',root).click();} else if(e.key==='y'||e.key==='Y'){e.preventDefault();e.stopPropagation();$('[data-cap-redo]',root).click();} };
     document.addEventListener('keydown',keys,true);
     /* Поле ввода текста совпадает по кеглю с тем, что печатается на снимке:
        пользователь видит ровно тот размер, который получится в кадре. */
-    const inlineText = p => {
+    const inlineText = (p, editShape) => {
       const cr = canvas.getBoundingClientRect();
       const scale = cr.width / canvas.width;
       const sx = cr.left + p.x * scale, sy = cr.top + p.y * scale;
       const pxFor = fs => fs * (shot.guides.scale || 1) * scale;
-      const baseFs = shot.fontSize || TEXT_PT;
+      const baseFs = editShape ? (editShape.fs || TEXT_PT) : (shot.fontSize || TEXT_PT);
       let baseSize = baseFs;
+      const textColor = editShape ? (editShape.color || shot.color) : shot.color;
+      const original = editShape ? { ...editShape, runs: editShape.runs ? editShape.runs.map(r => ({ ...r })) : null } : null;
+      if (editShape){
+        const idx = shot.shapes.indexOf(editShape);
+        if (idx >= 0) shot.shapes.splice(idx, 1);
+        draw();
+      }
       const fontPx = pxFor(baseFs);
       const fontCss = `700 ${fontPx}px ${TEXT_FONT}`;
       const inp = document.createElement('div');
@@ -707,12 +770,26 @@
       Object.assign(inp.style, {
         position:'fixed', left:sx+'px', top:sy+'px', zIndex:9000,
         display:'inline-block', whiteSpace:'pre', minWidth: Math.max(40, fontPx * 3.2) + 'px',
-        background:'transparent', color:shot.color, caretColor:shot.color,
+        background:'transparent', color:textColor, caretColor:textColor,
         border:'0', outline:'none', borderRadius:'0', padding:'0', margin:'0',
         font:fontCss, lineHeight:'1.2',
         textShadow:'0 1px 2px rgba(0,0,0,.25)'
       });
       document.body.appendChild(inp);
+      if (editShape){
+        const runs = editShape.runs && editShape.runs.length ? editShape.runs : [{ t: editShape.text || '', fs: editShape.fs || TEXT_PT }];
+        runs.forEach(r => {
+          const fs = r.fs || editShape.fs || TEXT_PT, t = r.t || '';
+          if (Math.abs(fs - baseSize) < .01) inp.appendChild(document.createTextNode(t));
+          else {
+            const sp = document.createElement('span');
+            sp.dataset.fs = String(fs);
+            sp.style.fontSize = pxFor(fs) + 'px';
+            sp.textContent = t;
+            inp.appendChild(sp);
+          }
+        });
+      }
       /* Смена размера без выделения перестраивает весь текст, с выделением —
          только выделенный фрагмент, сразу в поле ввода и в кадре. */
       const applySize = v => {
@@ -765,22 +842,31 @@
         return out;
       };
       let fin = false;
-      const done = () => {
+      const done = cancel => {
         if (fin) return; fin = true;
         const runs = runsOf();
         const t = runs.map(r => r.t).join('').trim();
-        if (t){
-          shot.shapes.push({ tool:'text', x:p.x, y:p.y, text:t, runs, color:shot.color, fs: baseSize, width:shot.line, k: shot.guides.scale || 1 });
-        }
         if (activeFontTarget === applySize) activeFontTarget = null;
-        inp.remove(); draw();
+        inp.remove();
+        if (cancel && original){ shot.shapes.push(original); draw(); return; }
+        if (t){
+          const base = original ? { ...original } : { tool:'text', x:p.x, y:p.y, color:textColor, width:shot.line, k: shot.guides.scale || 1 };
+          shot.shapes.push({ ...base, tool:'text', text:t, runs, color:textColor, fs: baseSize });
+        }
+        draw();
       };
-      inp.onblur = done;
+      inp.onblur = () => done(false);
       inp.onkeydown = e => {
-        if (e.key === 'Enter'){ e.preventDefault(); done(); }
-        else if (e.key === 'Escape'){ e.preventDefault(); inp.textContent=''; done(); }
+        if (e.key === 'Enter'){ e.preventDefault(); done(false); }
+        else if (e.key === 'Escape'){ e.preventDefault(); done(true); }
       };
-      setTimeout(()=>inp.focus(), 0);
+      setTimeout(()=>{
+        inp.focus();
+        try {
+          const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false);
+          const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        } catch(err){}
+      }, 0);
     };
     $('[data-cap-x]',root).onclick = close;
     let liveBusy = false;
@@ -968,7 +1054,40 @@
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
       const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${(sh.fs || 22) * scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
       let hoverBox = null, hoverTarget = null, hoverCur = null, hoverAlpha = 0, hoverRaf = 0;
-      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); /* Рамка кропа зума: видно, какая область попадёт в кадр. */ if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); } if (hoverBox){ actx.save(); actx.globalAlpha = hoverAlpha; actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
+      let handHover = null, handHoverA = 0, handHoverRaf = 0;
+      const shapeBox = sh => {
+        if (sh.tool === 'pen' && sh.points && sh.points.length){
+          const xs = sh.points.map(p=>p.x), ys = sh.points.map(p=>p.y);
+          return { x:Math.min(...xs), y:Math.min(...ys), w:Math.max(...xs)-Math.min(...xs), h:Math.max(...ys)-Math.min(...ys) };
+        }
+        if (sh.tool === 'text'){
+          const fs = sh.fs || 22, m = document.createElement('canvas').getContext('2d');
+          m.font = `700 ${fs}px system-ui`;
+          const w = m.measureText(sh.text || '').width;
+          return { x:sh.x||0, y:sh.y||0, w:Math.max(24, w), h:Math.max(18, fs * 1.25) };
+        }
+        return { x:sh.x||0, y:sh.y||0, w:sh.w||0, h:sh.h||0 };
+      };
+      const redraw=()=>{
+        actx.clearRect(0,0,anno.width,anno.height);
+        actx.save(); actx.scale(devicePixelRatio,devicePixelRatio);
+        drawShapes(actx,1);
+        if (handHover && handHoverA > .01 && tool === 'hand'){
+          const b = shapeBox(handHover), pd = 4;
+          actx.save();
+          actx.globalAlpha = handHoverA * .9;
+          actx.fillStyle = 'rgba(76,201,240,.12)';
+          actx.strokeStyle = 'rgba(76,201,240,.9)';
+          actx.lineWidth = 1.5;
+          actx.beginPath();
+          if (actx.roundRect) actx.roundRect(b.x-pd, b.y-pd, b.w+pd*2, b.h+pd*2, 6); else actx.rect(b.x-pd, b.y-pd, b.w+pd*2, b.h+pd*2);
+          actx.fill(); actx.stroke(); actx.restore();
+        }
+        /* Рамка кропа зума: видно, какая область попадёт в кадр. */
+        if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); }
+        if (hoverBox){ actx.save(); actx.globalAlpha = hoverAlpha; actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); }
+        actx.restore();
+      };
       const stepHover = () => {
         hoverRaf = 0; if (!rec) return;
         const tgt = hoverTarget;
@@ -990,6 +1109,22 @@
         if (same) return;
         hoverTarget = r;
         if (!hoverRaf) hoverRaf = requestAnimationFrame(stepHover);
+      };
+      const stepHandHover = () => {
+        handHoverRaf = 0; if (!rec) return;
+        if (handHover && tool === 'hand' && !dragShape){
+          handHoverA = Math.min(1, handHoverA + .16); redraw();
+          if (handHoverA < 1) handHoverRaf = requestAnimationFrame(stepHandHover);
+        } else {
+          handHoverA = Math.max(0, handHoverA - .16);
+          if (handHoverA > .01){ redraw(); handHoverRaf = requestAnimationFrame(stepHandHover); }
+          else { handHover = null; handHoverA = 0; redraw(); }
+        }
+      };
+      const setHandHover = s => {
+        if (s === handHover) return;
+        handHover = s;
+        if (!handHoverRaf) handHoverRaf = requestAnimationFrame(stepHandHover);
       };
       let busy=false;
       /* Кадр записи: камера (наезд) → рисунки → волны от кликов. */
@@ -1067,21 +1202,52 @@
       const hitShapeAt = (x, y) => {
         for (let i = shapes.length - 1; i >= 0; i--){
           const sh = shapes[i]; if (!sh) continue;
-          let x0 = sh.x || 0, y0 = sh.y || 0, w = sh.w || 0, h = sh.h || 0;
-          if (sh.tool === 'pen' && sh.points && sh.points.length){
-            const xs = sh.points.map(p=>p.x), ys = sh.points.map(p=>p.y);
-            x0 = Math.min(...xs); y0 = Math.min(...ys); w = Math.max(...xs)-x0; h = Math.max(...ys)-y0;
-          }
-          if (sh.tool === 'text'){ x0 = sh.x || 0; y0 = sh.y || 0; w = Math.max(sh.w || 0, 40); h = Math.max(sh.h || 0, 24); }
-          const l = Math.min(x0, x0 + w), r = Math.max(x0, x0 + w), t = Math.min(y0, y0 + h), b = Math.max(y0, y0 + h);
-          if (x >= l - 6 && x <= r + 6 && y >= t - 6 && y <= b + 6) return sh;
+          const b = shapeBox(sh);
+          if (x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) return sh;
         }
         return null;
+      };
+      const recInlineText = (p, editShape) => {
+        const original = editShape ? { ...editShape } : null;
+        if (editShape){
+          const idx = shapes.indexOf(editShape);
+          if (idx >= 0) shapes.splice(idx, 1);
+          redraw();
+        }
+        let baseSize = editShape ? (editShape.fs || drawFontSize) : drawFontSize;
+        const textColor = editShape ? (editShape.color || drawColor) : drawColor;
+        const inp = document.createElement('input');
+        inp.placeholder = 'Текст';
+        const fontCss = v => `700 ${v}px system-ui`;
+        inp.style.cssText = 'position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+textColor+';font:'+fontCss(baseSize)+';line-height:1.2;min-width:'+Math.max(90, baseSize * 3.2)+'px;caret-color:'+textColor;
+        if (editShape) inp.value = editShape.text || '';
+        document.body.appendChild(inp);
+        const applyFs = v => { baseSize = v; inp.style.font = fontCss(v); };
+        activeFontTarget = applyFs;
+        setTimeout(()=>{ inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(err){} }, 0);
+        let fin = false;
+        const done = cancel => {
+          if (fin) return; fin = true;
+          if (activeFontTarget === applyFs) activeFontTarget = null;
+          const v = inp.value.trim();
+          inp.remove();
+          if (cancel && original){ shapes.push(original); redraw(); return; }
+          if (v){
+            if (original) shapes.push({ ...original, text: v, fs: baseSize });
+            else shapes.push({ tool:'text', x:p.x, y:p.y, text:v, color:textColor, fs: baseSize });
+          }
+          redraw();
+        };
+        inp.onblur = () => done(false);
+        inp.onkeydown = ev => {
+          if (ev.key === 'Enter'){ ev.preventDefault(); done(false); }
+          else if (ev.key === 'Escape'){ ev.preventDefault(); done(true); }
+        };
       };
       let dragShape = null;
       const recToolbar = wireAnnotTools(root, {
         getTool:()=>tool,
-        setTool:t=>{ tool=t; anno.style.pointerEvents=(t==='cursor')?'none':'auto'; anno.style.cursor = t==='hand' ? 'grab' : (t==='cursor' ? 'default' : 'crosshair'); if (t!=='select') setHoverTarget(null); },
+        setTool:t=>{ tool=t; anno.style.pointerEvents=(t==='cursor')?'none':'auto'; anno.style.cursor = t==='hand' ? 'grab' : (t==='cursor' ? 'default' : 'crosshair'); if (t!=='select') setHoverTarget(null); if (t!=='hand') setHandHover(null); },
         getColor:()=>drawColor,
         setColor:c=>{ drawColor=c; },
         getFontSize:()=>drawFontSize,
@@ -1146,7 +1312,7 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 '+drawFontSize+'px system-ui;line-height:1.2;min-width:'+Math.max(90, drawFontSize * 3.2)+'px;caret-color:'+drawColor;document.body.appendChild(inp);const applyFs=v=>{inp.style.font='700 '+v+'px system-ui';};activeFontTarget=applyFs;setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;if(activeFontTarget===applyFs)activeFontTarget=null;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor,fs:drawFontSize});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const hitText=[...shapes].reverse().find(sh=>{ if(sh.tool!=='text') return false; const b=shapeBox(sh); return p.x>=b.x-6&&p.x<=b.x+b.w+6&&p.y>=b.y-6&&p.y<=b.y+b.h+6; }); recInlineText(hitText?{x:hitText.x,y:hitText.y}:p, hitText||null); return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
       anno.addEventListener('pointermove',e=>{
         if (dragShape){
           const d = dragShape, dx = e.clientX - d.sx, dy = e.clientY - d.sy;
@@ -1154,6 +1320,8 @@
           if (d.pts) d.sh.points = d.pts.map(p=>({x:p.x+dx, y:p.y+dy}));
           redraw(); return;
         }
+        if (tool==='hand' && !drawing){ setHandHover(hitShapeAt(e.clientX, e.clientY)); }
+        else if (handHover){ setHandHover(null); }
         if (tool==='select' && !drawing){
           const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools'));
           const t=list.find(el=>el && el!==document.documentElement && el!==document.body);
@@ -1161,7 +1329,7 @@
           setHoverTarget(r?{x:r.left,y:r.top,w:r.width,h:r.height}:null);
         } else if (!drawing && hoverTarget){ setHoverTarget(null); }
         if(!drawing)return;const p=pt(e);drawing.w=p.x-drawing.x;drawing.h=p.y-drawing.y;drawing.points.push(p);redraw();});
-      anno.addEventListener('pointerleave',()=>{ if (tool==='select') setHoverTarget(null); });
+      anno.addEventListener('pointerleave',()=>{ if (tool==='select') setHoverTarget(null); setHandHover(null); });
       const endRecDraw = ()=>{ drawing=null; if (dragShape){ dragShape=null; if (tool==='hand') anno.style.cursor='grab'; } };
       anno.addEventListener('pointerup',endRecDraw);
       anno.addEventListener('pointercancel',endRecDraw);
