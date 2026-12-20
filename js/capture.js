@@ -245,7 +245,11 @@
     <button type="button" data-atool="pen" title="Маркер">✎</button>
     <button type="button" data-atool="text" title="Текст">T</button>
     <span class="spacer"></span>
-    <button type="button" data-color-toggle class="cap-color-btn" title="Цвета" aria-label="Цвета"><span class="cap-color-dot"></span></button>
+    <button type="button" class="cap-sw" data-color="#ff5c5c" style="--c:#ff5c5c" title="Красный"></button>
+    <button type="button" class="cap-sw" data-color="#ffd166" style="--c:#ffd166" title="Жёлтый"></button>
+    <button type="button" class="cap-sw" data-color="#4cc9f0" style="--c:#4cc9f0" title="Голубой"></button>
+    <button type="button" class="cap-sw" data-color="#ffffff" style="--c:#ffffff" title="Белый"></button>
+    <button type="button" data-color-toggle class="cap-color-btn" title="Выбор цветов" aria-label="Выбор цветов"><span class="cap-color-dot"></span></button>
     <span class="spacer"></span>
     <button type="button" data-cap-undo title="Отменить">↶</button>
     <button type="button" data-cap-redo title="Повторить">↷</button>
@@ -266,6 +270,7 @@
       const on = !palette.classList.contains('open');
       palette.classList.toggle('open', on);
       cbtn.classList.toggle('on', on);
+      document.body.classList.toggle('cap-palette-open', on);
     };
     bar.querySelectorAll('.cap-sw').forEach(b => b.onclick = () => { api.setColor(b.dataset.color); syncColor(b.dataset.color); });
     const cc = bar.querySelector('[data-color-custom]');
@@ -280,13 +285,14 @@
     const onDoc = e => {
       if (palette && palette.classList.contains('open') && !e.target.closest('.cap-palette') && !e.target.closest('[data-color-toggle]')){
         palette.classList.remove('open'); if (cbtn) cbtn.classList.remove('on');
+        document.body.classList.remove('cap-palette-open');
       }
     };
     document.addEventListener('pointerdown', onDoc, true);
     const setActive = t => bar.querySelectorAll('[data-atool]').forEach(x => x.classList.toggle('on', x.dataset.atool === t));
     setActive(api.getTool());
     syncColor(api.getColor());
-    return { setActive, syncColor, cleanup(){ document.removeEventListener('pointerdown', onDoc, true); } };
+    return { setActive, syncColor, cleanup(){ document.removeEventListener('pointerdown', onDoc, true); document.body.classList.remove('cap-palette-open'); } };
   }
 
   /* Пока идёт снимок, редактор или запись — новый захват не запускаем:
@@ -321,15 +327,15 @@
     if (shot) shot.root.remove();
     const root = el('div', 'cap-editor' + (live ? ' cap-editor--live' : ''));
     root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div>
-      <div class="cap-shot-bar">
+      <div class="cap-tools">${annotToolsHtml()}
+        <span class="spacer"></span>
         <span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span>
         <button type="button" data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button>
         <button type="button" data-cap-rec title="Записать видео" aria-label="Записать видео"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><circle cx="12" cy="12" r="6" fill="#e5484d"/></svg></button>
         ${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}
         <button type="button" data-cap-x title="Закрыть" aria-label="Закрыть">×</button>
         <button type="button" class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button>
-      </div>
-      <div class="cap-tools">${annotToolsHtml()}</div>`;
+      </div>`;
     document.body.appendChild(root);
     const canvas = $('canvas', root), ctx = canvas.getContext('2d');
     let toolbar = null;
@@ -586,18 +592,21 @@
          физический кегль = TEXT_PT * guides.scale, а на экране он
          показывается с масштабом холста. */
       const fontPx = TEXT_PT * (shot.guides.scale || 1) * scale;
+      const fontCss = `700 ${fontPx}px ${TEXT_FONT}`;
+      const measureW = t => { ctx.save(); ctx.font = fontCss; const w = ctx.measureText(t || '').width; ctx.restore(); return w; };
+      const fitW = t => Math.max(measureW('Текст') + 10, measureW(t) + fontPx * 0.5) + 'px';
       const inp = document.createElement('input');
       inp.className = 'cap-text-input';
       inp.placeholder = 'Текст';
       Object.assign(inp.style, {
         position:'fixed', left:sx+'px', top:sy+'px', zIndex:9000,
-        width: Math.max(40, (inp.value || '').length * fontPx * 0.6 + fontPx) + 'px',
+        width: fitW(''), minWidth:'0',
         background:'transparent', color:shot.color, caretColor:shot.color,
         border:'0', outline:'none', borderRadius:'0', padding:'0', margin:'0',
-        font:`700 ${fontPx}px ${TEXT_FONT}`, lineHeight:'1.2',
+        font:fontCss, lineHeight:'1.2',
         textShadow:'0 1px 2px rgba(0,0,0,.25)'
       });
-      inp.addEventListener('input', ()=>{ inp.style.width = Math.max(40, inp.value.length * fontPx * 0.6 + fontPx) + 'px'; });
+      inp.addEventListener('input', ()=>{ inp.style.width = fitW(inp.value); });
       document.body.appendChild(inp);
       const done = () => {
         const t = inp.value.trim();
@@ -781,8 +790,30 @@
       mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
       const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${22*scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
-      let hoverBox = null;
-      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); /* Рамка кропа зума: видно, какая область попадёт в кадр. */ if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); } if (hoverBox){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
+      let hoverBox = null, hoverTarget = null, hoverCur = null, hoverAlpha = 0, hoverRaf = 0;
+      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); /* Рамка кропа зума: видно, какая область попадёт в кадр. */ if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); } if (hoverBox){ actx.save(); actx.globalAlpha = hoverAlpha; actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
+      const stepHover = () => {
+        hoverRaf = 0; if (!rec) return;
+        const tgt = hoverTarget;
+        if (!tgt){
+          if (hoverAlpha > 0.02){ hoverAlpha = Math.max(0, hoverAlpha - 0.14); hoverBox = hoverCur; redraw(); hoverRaf = requestAnimationFrame(stepHover); }
+          else { hoverAlpha = 0; hoverCur = null; hoverBox = null; redraw(); }
+          return;
+        }
+        if (!hoverCur) hoverCur = { ...tgt };
+        else ['x','y','w','h'].forEach(k => { hoverCur[k] += (tgt[k] - hoverCur[k]) * 0.3; });
+        hoverAlpha = Math.min(1, hoverAlpha + 0.18);
+        hoverBox = hoverCur; redraw();
+        const done = ['x','y','w','h'].every(k => Math.abs(tgt[k] - hoverCur[k]) < 0.35) && hoverAlpha >= 1;
+        if (done){ hoverCur = { ...tgt }; hoverBox = hoverCur; hoverAlpha = 1; redraw(); }
+        else hoverRaf = requestAnimationFrame(stepHover);
+      };
+      const setHoverTarget = r => {
+        const same = (!r && !hoverTarget) || (r && hoverTarget && Math.abs(r.x-hoverTarget.x)<0.5 && Math.abs(r.y-hoverTarget.y)<0.5 && Math.abs(r.w-hoverTarget.w)<0.5 && Math.abs(r.h-hoverTarget.h)<0.5);
+        if (same) return;
+        hoverTarget = r;
+        if (!hoverRaf) hoverRaf = requestAnimationFrame(stepHover);
+      };
       let busy=false;
       /* Кадр записи: камера (наезд) → рисунки → волны от кликов. */
       const paintRipple = (c, r, scale) => {
@@ -858,7 +889,7 @@
       $('[data-stop]',bar).onclick=stop;
       const recToolbar = wireAnnotTools(root, {
         getTool:()=>tool,
-        setTool:t=>{ tool=t; anno.style.pointerEvents=(t==='cursor'||t==='hand')?'none':'auto'; if (t!=='select' && hoverBox){ hoverBox=null; redraw(); } },
+        setTool:t=>{ tool=t; anno.style.pointerEvents=(t==='cursor'||t==='hand')?'none':'auto'; if (t!=='select') setHoverTarget(null); },
         getColor:()=>drawColor,
         setColor:c=>{ drawColor=c; },
         undo:()=>{ if(shapes.length){ redo.push(shapes.pop()); redraw(); } },
@@ -921,17 +952,16 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 22px system-ui;line-height:1.2;min-width:40px;caret-color:'+drawColor;document.body.appendChild(inp);inp.focus();const done=()=>{if(inp.value.trim()){shapes.push({tool:'text',x:p.x,y:p.y,text:inp.value.trim(),color:drawColor});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 22px system-ui;line-height:1.2;min-width:90px;caret-color:'+drawColor;document.body.appendChild(inp);setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
       anno.addEventListener('pointermove',e=>{
         if (tool==='select' && !drawing){
           const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools'));
           const t=list.find(el=>el && el!==document.documentElement && el!==document.body);
           const r=t?t.getBoundingClientRect():null;
-          const nb = r?{x:r.left,y:r.top,w:r.width,h:r.height}:null;
-          if (JSON.stringify(nb)!==JSON.stringify(hoverBox)){ hoverBox=nb; redraw(); }
-        } else if (!drawing && hoverBox){ hoverBox=null; redraw(); }
+          setHoverTarget(r?{x:r.left,y:r.top,w:r.width,h:r.height}:null);
+        } else if (!drawing && hoverTarget){ setHoverTarget(null); }
         if(!drawing)return;const p=pt(e);drawing.w=p.x-drawing.x;drawing.h=p.y-drawing.y;drawing.points.push(p);redraw();});
-      anno.addEventListener('pointerleave',()=>{ if (hoverBox){ hoverBox=null; redraw(); } });
+      anno.addEventListener('pointerleave',()=>{ if (tool==='select') setHoverTarget(null); });
       anno.addEventListener('pointerup',()=>{drawing=null;});
       /* Снимок во время записи: кадр записи без разметки уходит в редактор,
          а запись продолжается — панель одна на оба режима. */
@@ -977,6 +1007,7 @@
       };
       const cleanup = ()=>{
         try { if (recToolbar) recToolbar.cleanup(); } catch(e){}
+        if (hoverRaf) { cancelAnimationFrame(hoverRaf); hoverRaf = 0; }
         zoom = null; ripples = [];
         if (micStream) micStream.getTracks().forEach(t=>t.stop());
         stream.getTracks().forEach(t=>t.stop());

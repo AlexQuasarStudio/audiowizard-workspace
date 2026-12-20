@@ -4713,7 +4713,43 @@ ex.innerHTML = avatarHTML(user(), '');
     el.style.transition = 'height .18s var(--ease)';
     el.style.height = nextH + 'px';
     setTimeout(() => { el.style.height = ''; el.style.transition = ''; el.style.overflow = ''; }, 230);
+    scheduleBalanceReactions();
   }
+
+  /* ТГ-раскладка реакций: пузырь расширяется так, чтобы пилюли и мета встали
+     в одну строку; если реакций слишком много, часть пилюль переносится на
+     новую строку ВМЕСТЕ с мета (мета никогда не остаётся одна). */
+  let balanceRaf = 0;
+  function balanceReactionMeta(scope){
+    const rootEl = scope || document;
+    rootEl.querySelectorAll('.msg__meta-row, .msg__foot').forEach(row => {
+      row.querySelectorAll('.msg__meta-br').forEach(b => b.remove());
+      const rx = row.querySelector('.msg__reactions');
+      const time = row.querySelector('.time');
+      const pills = rx ? [...rx.querySelectorAll('.react-pill')] : [];
+      if (!rx || !time || !pills.length) return;
+      const shared = () => {
+        const t = time.getBoundingClientRect();
+        if (!t.width) return true;
+        return pills.some(p => { const r = p.getBoundingClientRect(); return r.width > 0 && r.bottom > t.top + 2 && r.top < t.bottom - 2; });
+      };
+      if (shared()) return;
+      for (let i = pills.length - 1; i >= 0; i--){
+        row.querySelectorAll('.msg__meta-br').forEach(b => b.remove());
+        const br = document.createElement('span');
+        br.className = 'msg__meta-br';
+        br.setAttribute('aria-hidden', 'true');
+        rx.insertBefore(br, pills[i]);
+        if (shared() || i === 0) break;
+      }
+    });
+  }
+  function scheduleBalanceReactions(){
+    if (balanceRaf) cancelAnimationFrame(balanceRaf);
+    balanceRaf = requestAnimationFrame(() => { balanceRaf = 0; balanceReactionMeta(); });
+    setTimeout(() => balanceReactionMeta(), 240);
+  }
+  window.addEventListener('resize', () => { clearTimeout(window.__balTimer); window.__balTimer = setTimeout(() => balanceReactionMeta(), 140); });
   /* Пилюли реакций перестраиваются по убыванию с плавным переездом (FLIP):
      при смене количества они не перескакивают рывком, а съезжают на место. */
   function sortReactionRow(row, model){
@@ -5863,6 +5899,7 @@ const cm = root.querySelector('.chat-main');
         });
       })();
       const box = $('#chat-msgs', root);
+      if (box){ balanceReactionMeta(box); scheduleBalanceReactions(); }
       const hideUntilReady = box && lastRenderedChat !== c.id;
       if (box) lastRenderedChat = c.id;
       if (hideUntilReady) box.style.visibility = 'hidden';
