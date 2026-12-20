@@ -4758,6 +4758,16 @@ ex.innerHTML = avatarHTML(user(), '');
     const m = b.closest('.msg');
     if (m) m.style.minWidth = val || '';
   }
+  function expandBubbleMin(b, targetPx){
+    const maxTotal = maxBubbleWidth(b);
+    const target = Math.min(Math.ceil(targetPx), Math.ceil(maxTotal));
+    const curW = b.getBoundingClientRect().width;
+    const curMin = parseFloat(b.style.minWidth) || 0;
+    /* Пузырь только расширяем; сужаем лишь если окно стало уже прежнего. */
+    if (curW > maxTotal + 1){ setBubbleMin(b, Math.max(1, target) + 'px'); return target; }
+    if (target > Math.max(curW, curMin) + .5) setBubbleMin(b, target + 'px');
+    return target;
+  }
   function fitMetaBox(b, contentNeeded){
     const cs = getComputedStyle(b);
     const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
@@ -4765,7 +4775,7 @@ ex.innerHTML = avatarHTML(user(), '');
     const maxTotal = maxBubbleWidth(b);
     const maxContent = Math.max(20, maxTotal - pad - extra);
     const content = Math.min(contentNeeded, maxContent);
-    setBubbleMin(b, Math.ceil(cs.boxSizing === 'border-box' ? content + pad + extra : content) + 'px');
+    expandBubbleMin(b, cs.boxSizing === 'border-box' ? content + pad + extra : content);
     return content;
   }
   function fitReactionWidths(scope){
@@ -4776,7 +4786,6 @@ ex.innerHTML = avatarHTML(user(), '');
       const time = row.querySelector('.time');
       const pills = rx ? [...rx.querySelectorAll('.react-pill')] : [];
       if (!rx || !time || !pills.length) return;
-      setBubbleMin(b, '');
       const rs = getComputedStyle(row);
       const gap = parseFloat(rs.columnGap) || parseFloat(rs.gap) || 6;
       const widths = pills.map(p => p.getBoundingClientRect().width).concat([time.getBoundingClientRect().width]);
@@ -4792,7 +4801,6 @@ ex.innerHTML = avatarHTML(user(), '');
       const txt = b.querySelector('.txt'); if (!txt) return;
       const meta = txt.querySelector('.msg__meta'); if (!meta) return;
       if (b.querySelector('.msg__foot')) return;
-      setBubbleMin(b, '');
       const nodes = [...txt.childNodes].filter(n => n !== meta && (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('msg__meta'))));
       if (!nodes.length) return;
       const range = document.createRange();
@@ -4811,37 +4819,75 @@ ex.innerHTML = avatarHTML(user(), '');
       const gap = parseFloat(ms.marginLeft) || 8;
       const contentNeeded = Math.ceil(textW + gap + mr.width) + 9;
       const maxContent = maxBubbleWidth(b) - pad - extra;
-      if (contentNeeded <= maxContent) setBubbleMin(b, Math.ceil(cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded) + 'px');
+      if (contentNeeded <= maxContent) expandBubbleMin(b, cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded);
     });
+  }
+  let chatScrollGuardRaf = 0;
+  function captureChatScroll(rootEl){
+    return [...rootEl.querySelectorAll('.chat-msgs')].map(box => {
+      const br = box.getBoundingClientRect();
+      const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 16;
+      let anchor = null, anchorTop = 0;
+      if (!atBottom){
+        for (const m of box.querySelectorAll('.msg, .msg-system')){
+          const r = m.getBoundingClientRect();
+          if (r.bottom > br.top + 1){ anchor = m; anchorTop = r.top - br.top; break; }
+        }
+      }
+      return { box, top: box.scrollTop, atBottom, anchor, anchorTop };
+    });
+  }
+  function restoreChatScroll(states){
+    states.forEach(st => {
+      const box = st.box; if (!box || !box.isConnected) return;
+      if (st.atBottom){ box.scrollTop = Math.max(0, box.scrollHeight - box.clientHeight); return; }
+      if (st.anchor && st.anchor.isConnected){
+        const br = box.getBoundingClientRect(), ar = st.anchor.getBoundingClientRect();
+        const delta = (ar.top - br.top) - st.anchorTop;
+        if (Math.abs(delta) > .5) box.scrollTop += delta;
+      } else box.scrollTop = st.top;
+    });
+  }
+  function guardChatScroll(states, ms){
+    if (!states.length) return;
+    if (chatScrollGuardRaf) cancelAnimationFrame(chatScrollGuardRaf);
+    const t0 = performance.now();
+    const step = () => {
+      restoreChatScroll(states);
+      if (performance.now() - t0 < ms) chatScrollGuardRaf = requestAnimationFrame(step);
+      else chatScrollGuardRaf = 0;
+    };
+    chatScrollGuardRaf = requestAnimationFrame(step);
   }
   function layoutMessageMeta(scope){
     const rootEl = scope || document;
+    const scrollStates = captureChatScroll(rootEl);
     const bubbles = [...rootEl.querySelectorAll('.msg__bubble')];
     const states = bubbles.map(b => {
       const r = b.getBoundingClientRect();
       const tr = b.style.transition;
       if (b.__metaAnim){ try { b.__metaAnim.cancel(); } catch(e){} b.__metaAnim = null; }
       b.style.transition = 'none';
-      return { b, prevW: r.width, prevH: r.height, tr };
+      return { b, prevW: r.width, tr };
     });
+    let animated = false;
     try {
-      states.forEach(({ b }) => setBubbleMin(b, ''));
       fitReactionWidths(scope);
       balanceReactionMeta(scope);
       fitInlineMeta(scope);
       const next = states.map(({ b }) => b.getBoundingClientRect());
+      restoreChatScroll(scrollStates);
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      states.forEach(({ b, prevW, prevH, tr }, i) => {
-        const nr = next[i], nextW = nr.width, nextH = nr.height;
+      states.forEach(({ b, prevW, tr }, i) => {
+        const nextW = next[i].width;
         const m = b.closest('.msg');
-        const finish = () => { b.style.overflow = ''; b.style.transition = tr || ''; };
-        if (reduce || !b.animate || (Math.abs(nextW - prevW) < .5 && Math.abs(nextH - prevH) < .5)){ finish(); return; }
-        const frames = [{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }];
-        if (Math.abs(nextH - prevH) >= .5){ frames[0].height = prevH + 'px'; frames[1].height = nextH + 'px'; b.style.overflow = 'hidden'; }
+        const finish = () => { b.style.transition = tr || ''; };
+        if (reduce || !b.animate || nextW <= prevW + .5){ finish(); return; }
         const opts = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
-        const anim = b.animate(frames, opts);
+        const anim = b.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
         let animM = null;
         if (m && m.animate) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
+        animated = true;
         const done = () => {
           if (b.__metaAnim !== anim) return;
           b.__metaAnim = null;
@@ -4852,8 +4898,10 @@ ex.innerHTML = avatarHTML(user(), '');
         anim.onfinish = done;
         anim.oncancel = () => { if (b.__metaAnim === anim){ b.__metaAnim = null; finish(); } };
       });
+      if (animated) guardChatScroll(scrollStates, 260);
     } catch(e){
-      states.forEach(({ b, tr }) => { b.style.transition = tr || ''; b.style.overflow = ''; });
+      states.forEach(({ b, tr }) => { b.style.transition = tr || ''; });
+      restoreChatScroll(scrollStates);
     }
   }
   function scheduleBalanceReactions(){

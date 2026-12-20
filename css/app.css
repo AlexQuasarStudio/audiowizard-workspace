@@ -839,7 +839,7 @@ body.app-bg--doodle #app > .shell{position:relative;z-index:1}
 .chat-head__meta>b{display:block;flex:0 1 auto;min-width:0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-head__meta>span{font-size:11.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Полоса сообщений: по ширине подложек (760). Сообщения вплотную к краям. */
-.chat-msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:2px 14px 6px 0;display:flex;flex-direction:column;gap:2px;width:100%;max-width:760px;margin-left:max(0px, calc((100% - 760px)/2));margin-right:auto;scrollbar-gutter:stable;scrollbar-width:thin}
+.chat-msgs{flex:1;overflow-y:auto;overflow-x:hidden;overflow-anchor:none;padding:2px 14px 6px 0;display:flex;flex-direction:column;gap:2px;width:100%;max-width:760px;margin-left:max(0px, calc((100% - 760px)/2));margin-right:auto;scrollbar-gutter:stable;scrollbar-width:thin}
 /* Индикатор прокрутки: шире и с «воздухом» — не врезается в пузыри сообщений.
    Место под полосу зарезервировано (scrollbar-gutter), трек прозрачный. */
 .chat-msgs::-webkit-scrollbar{width:10px}
@@ -1904,7 +1904,7 @@ body.win-dragging *{user-select:none!important}
 .msg__bubble .msg__meta .time{float:none;margin:0}
 /* Реакции всегда у левого края пузыря, время — справа на той же строке.
    Не поместились в строку — реакции и мета переносятся вместе. */
-.msg__bubble .msg__meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;width:max-content;max-width:100%;min-width:0;margin-top:4px}
+.msg__bubble .msg__meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin-top:4px}
 .msg__bubble .msg__meta-row .msg__reactions{display:contents}
 .msg__bubble .msg__meta-row .react-pill{flex:none}
 .msg__bubble .msg__meta-row .time{float:none;margin:0 0 0 auto;flex:none}
@@ -2013,7 +2013,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1631");mask-image:url("../bg/pattern-ai.svg?v=1631");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1632");mask-image:url("../bg/pattern-ai.svg?v=1632");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2099,7 +2099,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1631");mask-image:url("../bg/pattern-ai.svg?v=1631");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1632");mask-image:url("../bg/pattern-ai.svg?v=1632");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;

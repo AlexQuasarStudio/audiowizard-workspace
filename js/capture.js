@@ -563,7 +563,7 @@
       /* Рамка-превью элемента под курсором — тонкая, чтобы не путать с выделением. */
       if (shot.hoverBox && shot.tool === 'select'){
         const hb = shot.hoverBox;
-        ctx.save(); ctx.globalAlpha = (shot.hoverAlpha == null ? 1 : shot.hoverAlpha); ctx.strokeStyle = 'rgba(76,201,240,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([4,3]);
+        ctx.save(); ctx.globalAlpha = (shot.hoverAlpha == null ? 1 : shot.hoverAlpha); ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 2; ctx.setLineDash([7,4]);
         ctx.strokeRect(hb.x, hb.y, hb.w, hb.h); ctx.restore();
       }
       if (shot.sel){ const bb=bbox(shot.sel); ctx.save(); { const sel0=shot.sel; const c0={x:bb.x+bb.w/2,y:bb.y+bb.h/2}; if(sel0.rot){ ctx.translate(c0.x,c0.y); ctx.rotate(sel0.rot); ctx.translate(-c0.x,-c0.y); } } const pulse = .5 + .5*Math.sin(performance.now()/320); const t0 = shot.sel.t0 || (shot.sel.t0 = performance.now()); const rise = Math.min(1, (performance.now()-t0)/180); ctx.globalAlpha = rise; ctx.strokeStyle=`rgba(76,201,240,${.72+.28*pulse})`; ctx.lineWidth=2; ctx.setLineDash([5,4]); ctx.strokeRect(bb.x,bb.y,bb.w,bb.h); ctx.setLineDash([]); [[bb.x,bb.y],[bb.x+bb.w,bb.y],[bb.x,bb.y+bb.h],[bb.x+bb.w,bb.y+bb.h]].forEach(p=>{ctx.fillStyle='#fff';ctx.fillRect(p[0]-4,p[1]-4,8,8);ctx.strokeRect(p[0]-4,p[1]-4,8,8);}); const rx=bb.x+bb.w/2, ry=bb.y-22; ctx.beginPath(); ctx.arc(rx,ry,5,0,Math.PI*2); ctx.fillStyle='#4cc9f0'; ctx.fill(); ctx.restore(); }
@@ -698,10 +698,9 @@
         return;
       }
       if (shot.tool === 'select'){
-        /* Клик по «Выделить» берёт живой элемент под курсором — как в записи. */
-        const hb = pickElementRect(e.clientX, e.clientY) || hoverCur || hoverRectAt(p);
-        shot.sel = hb ? { tool:'select', x:hb.x, y:hb.y, w:hb.w, h:hb.h, color:'#4cc9f0' } : null;
-        if (shot.sel){ mode='move'; last=p; shot._orig=JSON.parse(JSON.stringify(shot.sel)); keepSelAlive(); }
+        /* Как в записи: клик оставляет пунктирную рамку элемента под курсором. */
+        const hb = hoverCur ? { ...hoverCur } : (pickElementRect(e.clientX, e.clientY) || hoverRectAt(p));
+        if (hb) shot.shapes.push({ tool:'select', x:hb.x, y:hb.y, w:hb.w, h:hb.h, color:'#4cc9f0' });
         draw(); return;
       }
 
@@ -1052,7 +1051,7 @@
       const mp4Types=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1.42001E','video/mp4;codecs=avc1','video/mp4']; const webm=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'; const mime=mp4Types.find(t=>MediaRecorder.isTypeSupported(t))||webm; const ext=mime.includes('mp4')?'mp4':'webm'; const chunks=[]; const mr=new MediaRecorder(out,{mimeType:mime,videoBitsPerSecond:1400000,audioBitsPerSecond:64000});
       mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
-      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${(sh.fs || 22) * scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
+      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.textBaseline='top';if(sh.runs&&sh.runs.length){let tx=sh.x*scale;sh.runs.forEach(r=>{const fs=(r.fs||sh.fs||22)*scale;c.font=`700 ${fs}px ${TEXT_FONT}`;c.fillText(r.t||'',tx,sh.y*scale);tx+=c.measureText(r.t||'').width;});}else{c.font=`700 ${(sh.fs || 22) * scale}px ${TEXT_FONT}`;c.fillText(sh.text||'',sh.x*scale,sh.y*scale);}} c.restore(); }); };
       let hoverBox = null, hoverTarget = null, hoverCur = null, hoverAlpha = 0, hoverRaf = 0;
       let handHover = null, handHoverA = 0, handHoverRaf = 0;
       const shapeBox = sh => {
@@ -1061,9 +1060,19 @@
           return { x:Math.min(...xs), y:Math.min(...ys), w:Math.max(...xs)-Math.min(...xs), h:Math.max(...ys)-Math.min(...ys) };
         }
         if (sh.tool === 'text'){
-          const fs = sh.fs || 22, m = document.createElement('canvas').getContext('2d');
-          m.font = `700 ${fs}px system-ui`;
-          const w = m.measureText(sh.text || '').width;
+          const m = document.createElement('canvas').getContext('2d');
+          let w = 0, fs = sh.fs || 22;
+          if (sh.runs && sh.runs.length){
+            sh.runs.forEach(r => {
+              const rf = r.fs || sh.fs || 22;
+              m.font = `700 ${rf}px ${TEXT_FONT}`;
+              w += m.measureText(r.t || '').width;
+              fs = Math.max(fs, rf);
+            });
+          } else {
+            m.font = `700 ${fs}px ${TEXT_FONT}`;
+            w = m.measureText(sh.text || '').width;
+          }
           return { x:sh.x||0, y:sh.y||0, w:Math.max(24, w), h:Math.max(18, fs * 1.25) };
         }
         return { x:sh.x||0, y:sh.y||0, w:sh.w||0, h:sh.h||0 };
@@ -1208,7 +1217,7 @@
         return null;
       };
       const recInlineText = (p, editShape) => {
-        const original = editShape ? { ...editShape } : null;
+        const original = editShape ? { ...editShape, runs: editShape.runs ? editShape.runs.map(r => ({ ...r })) : null } : null;
         if (editShape){
           const idx = shapes.indexOf(editShape);
           if (idx >= 0) shapes.splice(idx, 1);
@@ -1216,25 +1225,88 @@
         }
         let baseSize = editShape ? (editShape.fs || drawFontSize) : drawFontSize;
         const textColor = editShape ? (editShape.color || drawColor) : drawColor;
-        const inp = document.createElement('input');
-        inp.placeholder = 'Текст';
-        const fontCss = v => `700 ${v}px system-ui`;
-        inp.style.cssText = 'position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+textColor+';font:'+fontCss(baseSize)+';line-height:1.2;min-width:'+Math.max(90, baseSize * 3.2)+'px;caret-color:'+textColor;
-        if (editShape) inp.value = editShape.text || '';
+        const fontCss = v => `700 ${v}px ${TEXT_FONT}`;
+        const inp = document.createElement('div');
+        inp.className = 'cap-text-input';
+        inp.contentEditable = 'true'; inp.spellcheck = false; inp.dataset.placeholder = 'Текст';
+        Object.assign(inp.style, {
+          position:'fixed', zIndex:10000, left:p.x+'px', top:p.y+'px',
+          display:'inline-block', whiteSpace:'pre', minWidth:Math.max(90, baseSize * 3.2)+'px',
+          background:'transparent', color:textColor, caretColor:textColor,
+          border:'0', outline:'none', padding:'0', margin:'0',
+          font:fontCss(baseSize), lineHeight:'1.2'
+        });
         document.body.appendChild(inp);
-        const applyFs = v => { baseSize = v; inp.style.font = fontCss(v); };
+        if (editShape){
+          const runs = editShape.runs && editShape.runs.length ? editShape.runs : [{ t: editShape.text || '', fs: editShape.fs || drawFontSize }];
+          runs.forEach(r => {
+            const fs = r.fs || editShape.fs || drawFontSize, t = r.t || '';
+            if (Math.abs(fs - baseSize) < .01) inp.appendChild(document.createTextNode(t));
+            else { const sp = document.createElement('span'); sp.dataset.fs = String(fs); sp.style.fontSize = fs + 'px'; sp.textContent = t; inp.appendChild(sp); }
+          });
+        }
+        const applyFs = v => {
+          const sel = window.getSelection();
+          const inside = sel && sel.rangeCount && inp.contains(sel.getRangeAt(0).commonAncestorContainer);
+          const range = inside ? sel.getRangeAt(0) : null;
+          if (range && !range.collapsed){
+            const frag = range.extractContents();
+            const span = document.createElement('span');
+            span.dataset.fs = String(v); span.style.fontSize = v + 'px'; span.appendChild(frag);
+            range.insertNode(span);
+            const nr = document.createRange(); nr.selectNodeContents(span);
+            sel.removeAllRanges(); sel.addRange(nr);
+          } else {
+            baseSize = v;
+            inp.style.fontSize = v + 'px';
+            const text = inp.textContent || '';
+            inp.textContent = text;
+            if (document.activeElement === inp && sel){
+              const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false);
+              sel.removeAllRanges(); sel.addRange(r);
+            }
+          }
+        };
         activeFontTarget = applyFs;
-        setTimeout(()=>{ inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch(err){} }, 0);
+        inp.addEventListener('paste', e => {
+          e.preventDefault();
+          const text = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+          if (document.execCommand) document.execCommand('insertText', false, text);
+        });
+        const runsOf = () => {
+          const out = [];
+          const walk = (node, inheritedFs) => {
+            if (node.nodeType === 3){
+              const t = node.nodeValue || ''; if (!t) return;
+              const last = out[out.length - 1];
+              if (last && last.fs === inheritedFs) last.t += t; else out.push({ t, fs: inheritedFs });
+              return;
+            }
+            let fs = inheritedFs;
+            if (node.nodeType === 1 && node.dataset && node.dataset.fs) fs = +node.dataset.fs || inheritedFs;
+            node.childNodes.forEach(ch => walk(ch, fs));
+          };
+          walk(inp, baseSize);
+          return out;
+        };
+        setTimeout(()=>{
+          inp.focus();
+          try {
+            const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false);
+            const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+          } catch(err){}
+        }, 0);
         let fin = false;
         const done = cancel => {
           if (fin) return; fin = true;
           if (activeFontTarget === applyFs) activeFontTarget = null;
-          const v = inp.value.trim();
+          const runs = runsOf();
+          const v = runs.map(r => r.t).join('').trim();
           inp.remove();
           if (cancel && original){ shapes.push(original); redraw(); return; }
           if (v){
-            if (original) shapes.push({ ...original, text: v, fs: baseSize });
-            else shapes.push({ tool:'text', x:p.x, y:p.y, text:v, color:textColor, fs: baseSize });
+            if (original) shapes.push({ ...original, text: v, runs, fs: baseSize, color: textColor });
+            else shapes.push({ tool:'text', x:p.x, y:p.y, text:v, runs, color:textColor, fs: baseSize });
           }
           redraw();
         };
