@@ -231,27 +231,29 @@
     if (busyBusy()) { notice('Захват уже идёт — завершите текущий','warn'); return; }
     capturing = true;
     try {
-      privacyOn();
+      /* Снимок редактируется прямо поверх приложения: кадр не берём,
+         пока пользователь не нажмёт ✓. */
       await waitSettled();
-      const src = await grabFrame(waitCursorIdle);
-      privacyOff();
-      const k = src.width / Math.max(1, innerWidth);
       const xs = new Set(), ys = new Set();
       [...document.querySelectorAll('body *')].forEach(el=>{
-        if (el.closest('.cap-editor,.cap-tools,.cap-rec-live,.cap-rec-bar,.cap-picker')) return;
+        if (el.closest('.cap-editor,.cap-tools,.cap-rec-live,.cap-rec-bar,.cap-picker,.modal-mask')) return;
         const r=el.getBoundingClientRect(), cs=getComputedStyle(el);
         if (r.width<6 || r.height<6 || r.bottom<0 || r.right<0 || r.top>innerHeight || r.left>innerWidth) return;
         if (cs.visibility==='hidden' || cs.display==='none' || +cs.opacity===0) return;
-        [r.left,r.right,r.left+r.width/2].forEach(v=>xs.add(Math.round(v*k)));
-        [r.top,r.bottom,r.top+r.height/2].forEach(v=>ys.add(Math.round(v*k)));
+        [r.left,r.right,r.left+r.width/2].forEach(v=>xs.add(Math.round(v)));
+        [r.top,r.bottom,r.top+r.height/2].forEach(v=>ys.add(Math.round(v)));
       });
-      openEditor(src, onAttach, {xs:[...xs], ys:[...ys], scale:k});
+      openEditor(null, onAttach, {xs:[...xs], ys:[...ys], scale:1});
     } catch (e) { captureError(e); } finally { capturing = false; }
   }
 
   function openEditor(base, onAttach, guides={xs:[],ys:[],scale:1}) {
+    /* Без готового кадра редактор работает прозрачным слоем поверх
+       приложения: пометки рисуются прямо на живом экране, а кадр
+       захватывается в картинку только по кнопке ✓. */
+    const live = !base;
     if (shot) shot.root.remove();
-    const root = el('div', 'cap-editor');
+    const root = el('div', 'cap-editor' + (live ? ' cap-editor--live' : ''));
     root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div><div class="cap-tools"><button data-tool="cursor" title="Курсор — нажимать элементы приложения под снимком"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1-3 7L5 3Z" fill="currentColor"/></svg></button><button data-tool="hand" class="on" title="Рука — двигать и растягивать выделенное, не трогая приложение"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14"/></svg></button><button data-tool="select" title="Выделить">⬚</button><button data-tool="rect" title="Прямоугольник">▭</button><button data-tool="ellipse" title="Эллипс">◯</button><button data-tool="arrow" title="Стрелка">↗</button><button data-tool="pen" title="Маркер">✎</button><button data-tool="text" title="Текст">T</button><span class="spacer"></span><button data-color="#ff5c5c" class="on" style="color:#ff5c5c">●</button><button data-color="#ffd166" style="color:#ffd166">●</button><button data-color="#4cc9f0" style="color:#4cc9f0">●</button><button data-color="#ffffff" style="color:#fff">●</button><label class="cap-color-custom" title="Свой цвет"><input type="color" data-color-custom value="#ff5c5c" aria-label="Свой цвет"></label><button data-cap-undo title="Отменить">↶</button><button data-cap-redo title="Повторить">↷</button><span class="spacer"></span><span class="cap-zoomctl" role="group" aria-label="Масштаб"><button type="button" data-cap-zoom-out title="Уменьшить" aria-label="Уменьшить">−</button><button type="button" data-cap-zoom-val title="Сбросить масштаб" aria-label="Сбросить масштаб">100%</button><button type="button" data-cap-zoom-in title="Увеличить" aria-label="Увеличить">+</button></span><button data-cap-crop title="Обрезать" aria-label="Обрезать">✂</button><button data-cap-rec title="Записать видео" aria-label="Записать видео"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><circle cx="12" cy="12" r="6" fill="#e5484d"/></svg></button>${onAttach ? `<button class="btn btn--ghost btn--sm" data-cap-attach>Вложить</button>` : ''}<button data-cap-x title="Закрыть" aria-label="Закрыть">×</button><button class="cap-ready" data-cap-save title="Готово" aria-label="Готово">✓</button></div>`;
     document.body.appendChild(root);
     const canvas = $('canvas', root), ctx = canvas.getContext('2d');
@@ -277,6 +279,7 @@
       root.classList.toggle('is-zoomed', viewZoom > 1);
     };
     const setZoom = (next, ax, ay) => {
+      if (live) return;
       const prev = viewZoom;
       viewZoom = Math.max(1, Math.min(5, +next.toFixed(2)));
       if (viewZoom === 1){ panX = panY = 0; }
@@ -288,7 +291,8 @@
       }
       applyView();
     };
-    shot = { root, base, tool:'hand', crop: null, shapes: [], redo: [], sel:null, color:'#ff5c5c', line: 4, onAttach, canvas, guides, get viewZoom(){return viewZoom}, get pan(){return {x:panX,y:panY}} };
+    shot = { root, base, live, tool: live ? 'cursor' : 'hand', crop: null, shapes: [], redo: [], sel:null, color:'#ff5c5c', line: 4, onAttach, canvas, guides, get viewZoom(){return viewZoom}, get pan(){return {x:panX,y:panY}} };
+    if (live){ root.classList.add('is-cursor'); root.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('on', x.dataset.tool==='cursor')); }
     const zoomIn = $('[data-cap-zoom-in]', root), zoomOut = $('[data-cap-zoom-out]', root);
     if (zoomIn) zoomIn.onclick = ()=>setZoom(viewZoom * 1.25, innerWidth/2, innerHeight/2);
     if (zoomOut) zoomOut.onclick = ()=>setZoom(viewZoom / 1.25, innerWidth/2, innerHeight/2);
@@ -329,8 +333,9 @@
       x.restore();
     };
     const draw = () => {
-      ctx.drawImage(shot.base, 0, 0);
-      if (shot.crop) {
+      if (shot.base) ctx.drawImage(shot.base, 0, 0);
+      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (shot.crop && shot.base) {
         const c = shot.crop; ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.clearRect(c.x,c.y,c.w,c.h); ctx.drawImage(shot.base,c.x,c.y,c.w,c.h,c.x,c.y,c.w,c.h);
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([7,4]); ctx.strokeRect(c.x,c.y,c.w,c.h); ctx.restore();
@@ -469,15 +474,22 @@
       const cr = canvas.getBoundingClientRect();
       const scale = cr.width / canvas.width;
       const sx = cr.left + p.x * scale, sy = cr.top + p.y * scale;
+      /* Кегль поля ввода совпадает с итоговым текстом на картинке:
+         физический кегль = TEXT_PT * guides.scale, а на экране он
+         показывается с масштабом холста. */
+      const fontPx = TEXT_PT * (shot.guides.scale || 1) * scale;
       const inp = document.createElement('input');
       inp.className = 'cap-text-input';
       inp.placeholder = 'Текст';
       Object.assign(inp.style, {
         position:'fixed', left:sx+'px', top:sy+'px', zIndex:9000,
-        minWidth:'220px', background:'var(--panel)', color:shot.color,
-        border:'1px solid var(--accent)', borderRadius:'6px', padding:'4px 6px',
-        font:`700 ${TEXT_PT * scale}px ${TEXT_FONT}`, lineHeight:'1.2'
+        width: Math.max(40, (inp.value || '').length * fontPx * 0.6 + fontPx) + 'px',
+        background:'transparent', color:shot.color, caretColor:shot.color,
+        border:'0', outline:'none', borderRadius:'0', padding:'0', margin:'0',
+        font:`700 ${fontPx}px ${TEXT_FONT}`, lineHeight:'1.2',
+        textShadow:'0 1px 2px rgba(0,0,0,.25)'
       });
+      inp.addEventListener('input', ()=>{ inp.style.width = Math.max(40, inp.value.length * fontPx * 0.6 + fontPx) + 'px'; });
       document.body.appendChild(inp);
       const done = () => {
         const t = inp.value.trim();
@@ -489,8 +501,40 @@
       setTimeout(()=>inp.focus(), 0);
     };
     $('[data-cap-x]',root).onclick = close;
-    $('[data-cap-save]',root).onclick = ()=>{ download(compose(), 'audiowizard-shot-'+Date.now()+'.jpg'); close(); };
-    const attach = $('[data-cap-attach]',root); if (attach) attach.onclick = ()=>{ onAttach(dataUrlToFile(compose(), 'screenshot.jpg')); close(); };
+    let liveBusy = false;
+    /* Live-снимок: кадр снимаем только сейчас — по ✓ (или «Вложить»),
+       а нарисованные поверх приложения пометки накладываем уже на кадр. */
+    const liveShot = async finish => {
+      if (!live || liveBusy || !shot) return;
+      liveBusy = true;
+      const shapes = shot.shapes.slice();
+      root.style.visibility = 'hidden';
+      try {
+        privacyOn(); await waitSettled();
+        const frame = await grabFrame(waitCursorIdle);
+        privacyOff();
+        const out = document.createElement('canvas'); out.width = frame.width; out.height = frame.height;
+        const x = out.getContext('2d'); x.drawImage(frame, 0, 0);
+        const k = out.width / Math.max(1, innerWidth);
+        const ky = out.height / Math.max(1, innerHeight);
+        x.save(); x.scale(k, ky);
+        shapes.forEach(sh => drawShape(x, sh));
+        x.restore();
+        const url = out.toDataURL('image/jpeg', .86);
+        finish(url);
+        close();
+      } catch (e) { root.style.visibility = ''; captureError(e); }
+      finally { liveBusy = false; }
+    };
+    $('[data-cap-save]',root).onclick = ()=>{
+      if (live){ liveShot(url => download(url, 'audiowizard-shot-'+Date.now()+'.jpg')); return; }
+      download(compose(), 'audiowizard-shot-'+Date.now()+'.jpg'); close();
+    };
+    const attach = $('[data-cap-attach]',root);
+    if (attach) attach.onclick = ()=>{
+      if (live){ liveShot(url => onAttach(dataUrlToFile(url, 'screenshot.jpg'))); return; }
+      onAttach(dataUrlToFile(compose(), 'screenshot.jpg')); close();
+    };
     /* Кроп: нажали ✂ → клики по кадру выделяют область → кнопка
        становится красной галочкой, и она обрезает. Раньше приходилось
        нажимать ту же кнопку второй раз, и это было неочевидно. */
@@ -530,6 +574,7 @@
     const recBtn = $('[data-cap-rec]', root);
     if (recBtn) recBtn.onclick = ()=>{ try { openRecord(()=>close()); } catch(e){} };
     function applyCrop(){
+      if (!shot || !shot.base) return;
       const c=shot.crop; if(!c||c.w<4||c.h<4){toast('Сначала выделите область','warn');return;}
       const out=document.createElement('canvas'); out.width=Math.max(1,Math.round(c.w)); out.height=Math.max(1,Math.round(c.h)); out.getContext('2d').drawImage(shot.base,c.x,c.y,c.w,c.h,0,0,out.width,out.height);
       shot.base=out; shot.crop=null; shot.shapes=[]; canvas.width=out.width; canvas.height=out.height; draw(); toast('Кроп применён','ok'); shot.tool='hand'; setZoom(1); syncCropBtn();
@@ -539,7 +584,9 @@
       return out.toDataURL('image/jpeg', .86);
     }
     function close(){ document.removeEventListener('keydown',keys,true); root.remove(); shot=null; }
-    canvas.width=base.width; canvas.height=base.height; draw();
+    if (live){ canvas.width = innerWidth; canvas.height = innerHeight; }
+    else { canvas.width=base.width; canvas.height=base.height; }
+    draw();
   }
 
   function openMenu() {
@@ -625,9 +672,9 @@
       const mp4Types=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1.42001E','video/mp4;codecs=avc1','video/mp4']; const webm=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'; const mime=mp4Types.find(t=>MediaRecorder.isTypeSupported(t))||webm; const ext=mime.includes('mp4')?'mp4':'webm'; const chunks=[]; const mr=new MediaRecorder(out,{mimeType:mime,videoBitsPerSecond:1400000,audioBitsPerSecond:64000});
       mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
-      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${22*scale}px system-ui`;c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
+      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${22*scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
       let hoverBox = null;
-      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); if (hoverBox){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
+      const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); /* Рамка кропа зума: видно, какая область попадёт в кадр. */ if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); } if (hoverBox){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
       let busy=false;
       /* Кадр записи: камера (наезд) → рисунки → волны от кликов. */
       const paintRipple = (c, r, scale) => {
@@ -725,7 +772,7 @@
       };
       const zbtn = $('[data-rzoom]', bar);
       const startZoomPick = () => {
-        if (zoom){ zoom = null; zbtn.classList.remove('on'); return; }
+        if (zoom){ zoom = null; zbtn.classList.remove('on'); redraw(); return; }
         /* Любое нажатие запускает новое выделение. Раньше сюда срабатывало
            и нажатие по самой кнопке «Зум»: выделение начиналось в точке
            кнопки в панели, панель исчезала из-под пальца, и pointerup
@@ -764,7 +811,7 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:var(--panel);border:1px solid var(--accent);border-radius:5px;padding:3px;color:#ff5c5c;font:700 22px system-ui;min-width:90px';document.body.appendChild(inp);inp.focus();const done=()=>{if(inp.value.trim()){shapes.push({tool:'text',x:p.x,y:p.y,text:inp.value.trim(),color:'#ff5c5c'});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor'||tool==='hand')return; const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 22px system-ui;line-height:1.2;min-width:40px;caret-color:'+drawColor;document.body.appendChild(inp);inp.focus();const done=()=>{if(inp.value.trim()){shapes.push({tool:'text',x:p.x,y:p.y,text:inp.value.trim(),color:drawColor});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
       anno.addEventListener('pointermove',e=>{
         if (tool==='select' && !drawing){
           const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools'));

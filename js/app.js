@@ -4671,10 +4671,27 @@ ex.innerHTML = avatarHTML(user(), '');
        возвращать его в строку текста нельзя — это и ломало голосовые. */
     if (msg.querySelector('.msg__img, .msg__file, .vn, .msg__artifact, .poll')) return;
     if (msg.querySelector('.react-pill')) return;
+    const txt = msg.querySelector('.txt');
+    if (!txt) return;
+    /* Текстовые сообщения держат реакции в отдельной строке .msg__meta-row:
+       после снятия последней пилюли время возвращается в строку текста. */
+    const metaRow = msg.querySelector('.msg__meta-row');
+    if (metaRow){
+      const t = metaRow.querySelector('.time');
+      metaRow.remove();
+      if (t){
+        t.classList.add('time--in');
+        const meta = document.createElement('span');
+        meta.className = 'msg__meta';
+        meta.appendChild(t);
+        txt.appendChild(meta);
+      }
+      msg.classList.add('msg--nofoot');
+      return;
+    }
     const foot = msg.querySelector('.msg__foot');
     const time = foot && foot.querySelector('.time');
-    const txt = msg.querySelector('.txt');
-    if (!foot || !time || !txt) return;
+    if (!foot || !time) return;
     /* Пустой подвал оставляет собственный отступ пузыря — его снимаем,
        иначе после снятия реакции под текстом висит лишняя полоса. */
     foot.remove();
@@ -5711,14 +5728,13 @@ ex.innerHTML = avatarHTML(user(), '');
         /* Мета (реакции и время) живёт в конце текста: пока группа влезает,
            она стоит на последней строке; не влезла — переносится целиком. */
         const txtOnly = !fileHtml && !artifactHtml && !pollHtml;
-        /* Реакции живут в одной строке с метой (временем): время — у правого
-           края, пилюли — слева от него. У голосовых и файлов — подвал снизу. */
-        const reactInline = reactions ? `<span class="msg__reactions msg__reactions--inline">${reactions}</span>` : '';
+        /* Без реакций время стоит прямо в строке текста (float справа).
+           С реакциями они уходят отдельной строкой под текстом: пилюли
+           всегда у левого края пузыря, время — справа на той же строке;
+           не хватило места — мета переносится вместе с ними. */
         const timeHtml = `<span class="time time--in">${timeInner}</span>`;
-        /* Реакции и время — один блок: он либо встаёт в конец текста,
-           либо переносится целиком, но пилюли никогда не отрываются
-           от меты и стоят слева от времени. */
-        const metaInline = `<span class="msg__meta">${reactInline}${timeHtml}</span>`;
+        const metaInline = reactions ? '' : `<span class="msg__meta">${timeHtml}</span>`;
+        const metaRow = reactions ? `<div class="msg__meta-row"><div class="msg__reactions">${reactions}</div>${timeHtml}</div>` : '';
         return {
           userId: m.user_id, own, daySep, created_at: m.created_at,
           html: `<div class="msg ${own?'msg--own':''}${isTail ? ' msg--tail' : ''}${chatSel.set.has(m.id) ? ' msg--sel' : ''}" data-msg="${m.id}">
@@ -5728,6 +5744,7 @@ ex.innerHTML = avatarHTML(user(), '');
               ${fwdHtml}
               ${quoteHtml}
               <div class="txt">${m.pinned?`<span class="msg__pin-ico" title="Закреплено">${icon('pin','ico-sm')}</span>`:''}${m.type==='poll'?`<span class="msg__poll-ico">${icon('poll','ico-sm')}</span>`:''}${isArtifact ? '' : txtRender}${txtOnly?metaInline:''}</div>
+              ${txtOnly?metaRow:''}
               ${fileHtml}
               ${artifactHtml}
               ${pollHtml}
@@ -7651,14 +7668,31 @@ const cm = root.querySelector('.chat-main');
            всей ленты — иначе на телефоне двойной тап мерцал и терял тап. */
         const bubble = el2.querySelector('.msg__bubble');
         if (bubble){
-          /* Реакции живут отдельной строкой у левого края пузыря. */
+          /* Реакции всегда у левого края. У текстовых сообщений — отдельная
+             строка .msg__meta-row под текстом (время переезжает в неё справа),
+             у файлов и голосовых — в существующий подвал .msg__foot. */
+          const foot = bubble.querySelector('.msg__foot');
           const txt = bubble.querySelector('.txt');
-          let row = bubble.querySelector(':scope > .msg__reactions');
+          let row = foot ? foot.querySelector('.msg__reactions') : bubble.querySelector(':scope > .msg__meta-row > .msg__reactions');
           if (!row){
             row = document.createElement('div');
             row.className = 'msg__reactions';
-            if (txt && txt.insertAdjacentElement) txt.insertAdjacentElement('afterend', row);
-            else bubble.appendChild(row);
+            if (foot){
+              foot.insertBefore(row, foot.firstChild);
+            } else {
+              const metaRow = document.createElement('div');
+              metaRow.className = 'msg__meta-row';
+              metaRow.appendChild(row);
+              const t = txt && txt.querySelector('.time');
+              if (t){
+                t.classList.add('time--in');
+                const m = t.closest('.msg__meta');
+                metaRow.appendChild(t);
+                if (m && !m.querySelector('.time')) m.remove();
+              }
+              if (txt && txt.insertAdjacentElement) txt.insertAdjacentElement('afterend', metaRow);
+              else bubble.appendChild(metaRow);
+            }
           }
           if (row) row.insertAdjacentHTML('beforeend',
             `<button class="react-pill on react-pill--in" data-react="${mm.id}|👍" title="Реакция 👍">👍<span class="react-face">${reactionFaceHtml(arr, '👍')}</span></button>`);
