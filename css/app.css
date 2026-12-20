@@ -2013,7 +2013,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1626");mask-image:url("../bg/pattern-ai.svg?v=1626");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1627");mask-image:url("../bg/pattern-ai.svg?v=1627");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2099,7 +2099,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1626");mask-image:url("../bg/pattern-ai.svg?v=1626");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1627");mask-image:url("../bg/pattern-ai.svg?v=1627");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3010,8 +3010,17 @@ body.cap-palette-open .cap-privacy-pill{opacity:0;pointer-events:none;transform:
 .cap-shot-bar .cap-ready:hover{filter:brightness(1.08);background:var(--red)!important;color:#fff!important}
 .cap-shot-bar .cap-crop-apply{width:34px!important;height:34px!important;border-radius:9px!important;background:var(--green,#30a46c)!important;color:#fff!important;font-size:16px!important;font-weight:800}
 /* Палитра цветов: плавно выезжает над панелью и закрывается вторым кликом. */
-.cap-palette{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%) translateY(8px) scale(.96);transform-origin:50% 100%;opacity:0;visibility:hidden;pointer-events:none;display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--panel) 96%,transparent);border:1px solid var(--border-2);box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(18px);transition:opacity .18s var(--ease),transform .18s var(--ease),visibility .18s var(--ease);z-index:3}
-.cap-palette.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1)}
+.cap-palette{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%) translateY(8px) scale(.96);transform-origin:50% 100%;opacity:0;visibility:hidden;pointer-events:none;display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--panel) 96%,transparent);border:1px solid var(--border-2);box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(18px);transition:opacity .22s var(--ease),transform .22s var(--ease),visibility 0s linear .22s;z-index:3}
+.cap-palette.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1);transition:opacity .22s var(--ease),transform .22s var(--ease),visibility 0s}
+/* Плашка-редактор цвета: только выбор своего цвета, без дублей палитры. */
+.cap-palette.cap-color-editor{flex-direction:column;align-items:stretch;gap:8px;width:204px;padding:10px 12px}
+.cap-ce-head{display:flex;align-items:center;gap:8px}
+.cap-ce-dot{width:22px;height:22px;border-radius:50%;background:#ff5c5c;box-shadow:0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
+.cap-ce-hex{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);letter-spacing:.02em}
+.cap-ce-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);margin:0}
+.cap-ce-row>span{width:12px;flex:none;font-weight:700;text-align:center}
+.cap-tools .cap-ce-row input[type=range]{flex:1;min-width:0;width:auto;height:18px;padding:0;accent-color:var(--accent);cursor:pointer;background:transparent;box-shadow:none}
+.cap-tools button.cap-sw.on,.cap-tools button.cap-sw.on:hover{background:var(--c);color:inherit}
 .cap-tools button.cap-sw{width:24px;height:24px;padding:0;border-radius:50%;border:0;background:var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.25);flex:none;transition:transform .14s var(--ease),box-shadow .14s var(--ease)}
 .cap-tools>.cap-sw{margin:0 1px}
 .cap-tools button.cap-sw:hover{transform:scale(1.12);background:var(--c);color:inherit}

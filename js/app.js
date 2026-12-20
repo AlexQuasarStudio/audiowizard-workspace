@@ -4744,12 +4744,43 @@ ex.innerHTML = avatarHTML(user(), '');
       }
     });
   }
+  function fitInlineMeta(scope){
+    const rootEl = scope || document;
+    rootEl.querySelectorAll('.msg__bubble').forEach(b => {
+      if (b.querySelector('.msg__meta-row, .msg__foot')) return;
+      const txt = b.querySelector('.txt'); if (!txt) return;
+      const meta = txt.querySelector('.msg__meta'); if (!meta) return;
+      b.style.minWidth = '';
+      const nodes = [...txt.childNodes].filter(n => n !== meta && (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('msg__meta'))));
+      if (!nodes.length) return;
+      const range = document.createRange();
+      try { range.setStartBefore(nodes[0]); range.setEndAfter(nodes[nodes.length - 1]); } catch(e){ return; }
+      const rects = [...range.getClientRects()].filter(r => r.width > 1);
+      if (!rects.length) return;
+      const tops = [...new Set(rects.map(r => Math.round(r.top)))];
+      if (tops.length > 1) return;
+      const textLeft = Math.min(...rects.map(r => r.left));
+      const textRight = Math.max(...rects.map(r => r.right));
+      const textW = textRight - textLeft;
+      const mr = meta.getBoundingClientRect();
+      if (!mr.width) return;
+      if (Math.abs(mr.top - rects[0].top) < 12) return;
+      const cs = getComputedStyle(b), ms = getComputedStyle(meta);
+      const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const extra = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+      const gap = parseFloat(ms.marginLeft) || 8;
+      const total = Math.ceil(textW + gap + mr.width) + pad + extra + 1;
+      const col = b.closest('.msg-group__col') || b.parentElement;
+      const maxW = Math.min(560, (col ? col.clientWidth : 560) * 0.92);
+      if (total <= maxW) b.style.minWidth = total + 'px';
+    });
+  }
   function scheduleBalanceReactions(){
     if (balanceRaf) cancelAnimationFrame(balanceRaf);
-    balanceRaf = requestAnimationFrame(() => { balanceRaf = 0; balanceReactionMeta(); });
-    setTimeout(() => balanceReactionMeta(), 240);
+    balanceRaf = requestAnimationFrame(() => { balanceRaf = 0; balanceReactionMeta(); fitInlineMeta(); });
+    setTimeout(() => { balanceReactionMeta(); fitInlineMeta(); }, 240);
   }
-  window.addEventListener('resize', () => { clearTimeout(window.__balTimer); window.__balTimer = setTimeout(() => balanceReactionMeta(), 140); });
+  window.addEventListener('resize', () => { clearTimeout(window.__balTimer); window.__balTimer = setTimeout(() => { balanceReactionMeta(); fitInlineMeta(); }, 140); });
   /* Пилюли реакций перестраиваются по убыванию с плавным переездом (FLIP):
      при смене количества они не перескакивают рывком, а съезжают на место. */
   function sortReactionRow(row, model){
@@ -5899,7 +5930,7 @@ const cm = root.querySelector('.chat-main');
         });
       })();
       const box = $('#chat-msgs', root);
-      if (box){ balanceReactionMeta(box); scheduleBalanceReactions(); }
+      if (box){ balanceReactionMeta(box); fitInlineMeta(box); scheduleBalanceReactions(); }
       const hideUntilReady = box && lastRenderedChat !== c.id;
       if (box) lastRenderedChat = c.id;
       if (hideUntilReady) box.style.visibility = 'hidden';
