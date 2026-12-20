@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
-  let shot = null, rec = null, picker = null;
+  let shot = null, rec = null, picker = null, activeFontTarget = null;
   /* Кегль подписи на снимке — 28 pt в координатах изображения; шрифт тот же,
      что у интерфейса. Один источник для канвы и поля ввода. */
   const TEXT_PT = 28, TEXT_FONT = 'system-ui, -apple-system, Segoe UI, sans-serif';
@@ -353,10 +353,11 @@
     if (hexEl) hexEl.oninput = () => { const v = hexEl.value.trim(); if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){ const [r,g,b] = parseHex(v); commitRgb(r,g,b,false); } };
     const fsVal = bar.querySelector('[data-fs-val]');
     const syncFont = () => { if (fsVal && api.getFontSize) fsVal.textContent = api.getFontSize(); };
-    const fsStep = d => { if (!api.setFontSize) return; const cur = api.getFontSize ? api.getFontSize() : 28; const next = Math.max(10, Math.min(96, cur + d)); api.setFontSize(next); syncFont(); };
+    const fsStep = d => { if (!api.setFontSize) return; const cur = api.getFontSize ? api.getFontSize() : 28; const next = Math.max(10, Math.min(96, cur + d)); api.setFontSize(next); if (activeFontTarget) activeFontTarget(next); syncFont(); };
     const fsDec = bar.querySelector('[data-fs-dec]'), fsInc = bar.querySelector('[data-fs-inc]');
     if (fsDec) fsDec.onclick = () => fsStep(-2);
     if (fsInc) fsInc.onclick = () => fsStep(2);
+    [fsDec, fsInc].forEach(b => { if (b) b.addEventListener('pointerdown', e => e.preventDefault()); });
     syncFont();
     const setActive = t => { bar.querySelectorAll('[data-atool]').forEach(x => x.classList.toggle('on', x.dataset.atool === t)); bar.classList.toggle('is-text-tool', t === 'text'); };
     bar.querySelectorAll('[data-atool]').forEach(b => b.onclick = () => {
@@ -503,10 +504,21 @@
         sh.points.slice(1).forEach(p=>x.lineTo(p.x,p.y)); x.stroke();
       } else if (sh.tool === 'text'){
         /* Кегль в точках снимка: 28 pt — столько же, сколько в поле ввода.
-           Раньше шрифт зависел от толщины линии и получался ~16 px. */
-        x.font = `700 ${(sh.fs || TEXT_PT) * (sh.k || 1)}px ${TEXT_FONT}`;
+           Разноразмерные фрагменты текста рисуем последовательно. */
         x.textBaseline = 'top';
-        x.fillText(sh.text || '', sh.x, sh.y);
+        const k = sh.k || 1;
+        if (sh.runs && sh.runs.length){
+          let tx = sh.x;
+          sh.runs.forEach(r => {
+            const fs = (r.fs || sh.fs || TEXT_PT) * k;
+            x.font = `700 ${fs}px ${TEXT_FONT}`;
+            x.fillText(r.t || '', tx, sh.y);
+            tx += x.measureText(r.t || '').width;
+          });
+        } else {
+          x.font = `700 ${(sh.fs || TEXT_PT) * k}px ${TEXT_FONT}`;
+          x.fillText(sh.text || '', sh.x, sh.y);
+        }
       }
       x.restore();
     };
@@ -682,33 +694,92 @@
       const cr = canvas.getBoundingClientRect();
       const scale = cr.width / canvas.width;
       const sx = cr.left + p.x * scale, sy = cr.top + p.y * scale;
-      /* Кегль поля ввода совпадает с итоговым текстом на картинке:
-         физический кегль = TEXT_PT * guides.scale, а на экране он
-         показывается с масштабом холста. */
-      const fontPx = (shot.fontSize || TEXT_PT) * (shot.guides.scale || 1) * scale;
+      const pxFor = fs => fs * (shot.guides.scale || 1) * scale;
+      const baseFs = shot.fontSize || TEXT_PT;
+      let baseSize = baseFs;
+      const fontPx = pxFor(baseFs);
       const fontCss = `700 ${fontPx}px ${TEXT_FONT}`;
-      const measureW = t => { ctx.save(); ctx.font = fontCss; const w = ctx.measureText(t || '').width; ctx.restore(); return w; };
-      const fitW = t => Math.max(measureW('Текст') + 10, measureW(t) + fontPx * 0.5) + 'px';
-      const inp = document.createElement('input');
+      const inp = document.createElement('div');
       inp.className = 'cap-text-input';
-      inp.placeholder = 'Текст';
+      inp.contentEditable = 'true';
+      inp.spellcheck = false;
+      inp.dataset.placeholder = 'Текст';
       Object.assign(inp.style, {
         position:'fixed', left:sx+'px', top:sy+'px', zIndex:9000,
-        width: fitW(''), minWidth:'0',
+        display:'inline-block', whiteSpace:'pre', minWidth: Math.max(40, fontPx * 3.2) + 'px',
         background:'transparent', color:shot.color, caretColor:shot.color,
         border:'0', outline:'none', borderRadius:'0', padding:'0', margin:'0',
         font:fontCss, lineHeight:'1.2',
         textShadow:'0 1px 2px rgba(0,0,0,.25)'
       });
-      inp.addEventListener('input', ()=>{ inp.style.width = fitW(inp.value); });
       document.body.appendChild(inp);
+      /* Смена размера без выделения перестраивает весь текст, с выделением —
+         только выделенный фрагмент, сразу в поле ввода и в кадре. */
+      const applySize = v => {
+        const px = pxFor(v);
+        const sel = window.getSelection();
+        const inside = sel && sel.rangeCount && inp.contains(sel.getRangeAt(0).commonAncestorContainer);
+        const range = inside ? sel.getRangeAt(0) : null;
+        if (range && !range.collapsed){
+          const frag = range.extractContents();
+          const span = document.createElement('span');
+          span.dataset.fs = String(v);
+          span.style.fontSize = px + 'px';
+          span.appendChild(frag);
+          range.insertNode(span);
+          const nr = document.createRange(); nr.selectNodeContents(span);
+          sel.removeAllRanges(); sel.addRange(nr);
+        } else {
+          baseSize = v;
+          inp.style.fontSize = px + 'px';
+          const text = inp.textContent || '';
+          inp.textContent = text;
+          if (document.activeElement === inp && sel){
+            const r = document.createRange(); r.selectNodeContents(inp); r.collapse(false);
+            sel.removeAllRanges(); sel.addRange(r);
+          }
+        }
+      };
+      activeFontTarget = applySize;
+      inp.addEventListener('paste', e => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+        if (document.execCommand) document.execCommand('insertText', false, text);
+      });
+      const runsOf = () => {
+        const out = [];
+        const walk = (node, inheritedFs) => {
+          if (node.nodeType === 3){
+            const t = node.nodeValue || '';
+            if (!t) return;
+            const last = out[out.length - 1];
+            if (last && last.fs === inheritedFs) last.t += t;
+            else out.push({ t, fs: inheritedFs });
+            return;
+          }
+          let fs = inheritedFs;
+          if (node.nodeType === 1 && node.dataset && node.dataset.fs) fs = +node.dataset.fs || inheritedFs;
+          node.childNodes.forEach(ch => walk(ch, fs));
+        };
+        walk(inp, baseSize);
+        return out;
+      };
+      let fin = false;
       const done = () => {
-        const t = inp.value.trim();
-        if (t) shot.shapes.push({ tool:'text', x:p.x, y:p.y, text:t, color:shot.color, fs: shot.fontSize || TEXT_PT, width:shot.line, k: shot.guides.scale || 1 });
+        if (fin) return; fin = true;
+        const runs = runsOf();
+        const t = runs.map(r => r.t).join('').trim();
+        if (t){
+          shot.shapes.push({ tool:'text', x:p.x, y:p.y, text:t, runs, color:shot.color, fs: baseSize, width:shot.line, k: shot.guides.scale || 1 });
+        }
+        if (activeFontTarget === applySize) activeFontTarget = null;
         inp.remove(); draw();
       };
       inp.onblur = done;
-      inp.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); done(); } if (e.key === 'Escape'){ inp.value=''; done(); } };
+      inp.onkeydown = e => {
+        if (e.key === 'Enter'){ e.preventDefault(); done(); }
+        else if (e.key === 'Escape'){ e.preventDefault(); inp.textContent=''; done(); }
+      };
       setTimeout(()=>inp.focus(), 0);
     };
     $('[data-cap-x]',root).onclick = close;
@@ -1075,7 +1146,7 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 '+drawFontSize+'px system-ui;line-height:1.2;min-width:'+Math.max(90, drawFontSize * 3.2)+'px;caret-color:'+drawColor;document.body.appendChild(inp);setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor,fs:drawFontSize});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 '+drawFontSize+'px system-ui;line-height:1.2;min-width:'+Math.max(90, drawFontSize * 3.2)+'px;caret-color:'+drawColor;document.body.appendChild(inp);const applyFs=v=>{inp.style.font='700 '+v+'px system-ui';};activeFontTarget=applyFs;setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;if(activeFontTarget===applyFs)activeFontTarget=null;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor,fs:drawFontSize});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
       anno.addEventListener('pointermove',e=>{
         if (dragShape){
           const d = dragShape, dx = e.clientX - d.sx, dy = e.clientY - d.sy;

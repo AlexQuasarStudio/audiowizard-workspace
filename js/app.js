@@ -4810,9 +4810,21 @@ ex.innerHTML = avatarHTML(user(), '');
     });
   }
   function layoutMessageMeta(scope){
-    fitReactionWidths(scope);
-    balanceReactionMeta(scope);
-    fitInlineMeta(scope);
+    const rootEl = scope || document;
+    /* Во время расчёта отключаем transition min-width: иначе замеры идут по
+       ещё не расширенному пузырю, раскладка срабатывает повторно и короткие
+       пузыри дёргаются/прыгают. */
+    const bubbles = [...rootEl.querySelectorAll('.msg__bubble')];
+    const prev = bubbles.map(b => b.style.transition);
+    bubbles.forEach(b => { b.style.transition = 'none'; });
+    try {
+      fitReactionWidths(scope);
+      balanceReactionMeta(scope);
+      fitInlineMeta(scope);
+      bubbles.forEach(b => { void b.offsetWidth; });
+    } finally {
+      bubbles.forEach((b, i) => { b.style.transition = prev[i] || ''; });
+    }
   }
   function scheduleBalanceReactions(){
     if (balanceRaf) cancelAnimationFrame(balanceRaf);
