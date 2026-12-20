@@ -4744,12 +4744,49 @@ ex.innerHTML = avatarHTML(user(), '');
       }
     });
   }
+  function maxBubbleWidth(b){
+    const chat = b.closest('.chat-msgs');
+    const chatW = chat ? chat.clientWidth : innerWidth;
+    const grp = b.closest('.msg-group');
+    const av = grp && !grp.classList.contains('msg-group--own') ? ((grp.querySelector(':scope > .avatar')?.offsetWidth || 32) + 8) : 0;
+    const grpMax = Math.min(560, chatW * 0.92);
+    const colMax = Math.max(120, grpMax - av);
+    return Math.min(560, colMax * 0.92);
+  }
+  function fitMetaBox(b, contentNeeded){
+    const cs = getComputedStyle(b);
+    const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const extra = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const maxTotal = maxBubbleWidth(b);
+    const maxContent = Math.max(20, maxTotal - pad - extra);
+    const content = Math.min(contentNeeded, maxContent);
+    b.style.minWidth = Math.ceil(cs.boxSizing === 'border-box' ? content + pad + extra : content) + 'px';
+    return content;
+  }
+  function fitReactionWidths(scope){
+    const rootEl = scope || document;
+    rootEl.querySelectorAll('.msg__meta-row, .msg__foot').forEach(row => {
+      const b = row.closest('.msg__bubble'); if (!b) return;
+      const rx = row.querySelector('.msg__reactions');
+      const time = row.querySelector('.time');
+      const pills = rx ? [...rx.querySelectorAll('.react-pill')] : [];
+      if (!rx || !time || !pills.length) return;
+      b.style.minWidth = '';
+      const rs = getComputedStyle(row);
+      const gap = parseFloat(rs.columnGap) || parseFloat(rs.gap) || 6;
+      const widths = pills.map(p => p.getBoundingClientRect().width).concat([time.getBoundingClientRect().width]);
+      if (!widths.every(w => w > 0)) return;
+      const contentNeeded = widths.reduce((a,w)=>a+w,0) + gap * (widths.length - 1) + 1;
+      fitMetaBox(b, contentNeeded);
+    });
+  }
   function fitInlineMeta(scope){
     const rootEl = scope || document;
     rootEl.querySelectorAll('.msg__bubble').forEach(b => {
-      if (b.querySelector('.msg__meta-row, .msg__foot')) return;
+      if (b.querySelector('.msg__meta-row')) return;
       const txt = b.querySelector('.txt'); if (!txt) return;
       const meta = txt.querySelector('.msg__meta'); if (!meta) return;
+      if (b.querySelector('.msg__foot')) return;
       b.style.minWidth = '';
       const nodes = [...txt.childNodes].filter(n => n !== meta && (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('msg__meta'))));
       if (!nodes.length) return;
@@ -4759,9 +4796,7 @@ ex.innerHTML = avatarHTML(user(), '');
       if (!rects.length) return;
       const tops = [...new Set(rects.map(r => Math.round(r.top)))];
       if (tops.length > 1) return;
-      const textLeft = Math.min(...rects.map(r => r.left));
-      const textRight = Math.max(...rects.map(r => r.right));
-      const textW = textRight - textLeft;
+      const textW = Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left));
       const mr = meta.getBoundingClientRect();
       if (!mr.width) return;
       if (Math.abs(mr.top - rects[0].top) < 12) return;
@@ -4769,18 +4804,22 @@ ex.innerHTML = avatarHTML(user(), '');
       const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
       const extra = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
       const gap = parseFloat(ms.marginLeft) || 8;
-      const total = Math.ceil(textW + gap + mr.width) + pad + extra + 1;
-      const col = b.closest('.msg-group__col') || b.parentElement;
-      const maxW = Math.min(560, (col ? col.clientWidth : 560) * 0.92);
-      if (total <= maxW) b.style.minWidth = total + 'px';
+      const contentNeeded = Math.ceil(textW + gap + mr.width) + 9;
+      const maxContent = maxBubbleWidth(b) - pad - extra;
+      if (contentNeeded <= maxContent) b.style.minWidth = Math.ceil(cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded) + 'px';
     });
+  }
+  function layoutMessageMeta(scope){
+    fitReactionWidths(scope);
+    balanceReactionMeta(scope);
+    fitInlineMeta(scope);
   }
   function scheduleBalanceReactions(){
     if (balanceRaf) cancelAnimationFrame(balanceRaf);
-    balanceRaf = requestAnimationFrame(() => { balanceRaf = 0; balanceReactionMeta(); fitInlineMeta(); });
-    setTimeout(() => { balanceReactionMeta(); fitInlineMeta(); }, 240);
+    balanceRaf = requestAnimationFrame(() => { balanceRaf = 0; layoutMessageMeta(); });
+    setTimeout(() => layoutMessageMeta(), 240);
   }
-  window.addEventListener('resize', () => { clearTimeout(window.__balTimer); window.__balTimer = setTimeout(() => { balanceReactionMeta(); fitInlineMeta(); }, 140); });
+  window.addEventListener('resize', () => { clearTimeout(window.__balTimer); window.__balTimer = setTimeout(() => layoutMessageMeta(), 140); });
   /* Пилюли реакций перестраиваются по убыванию с плавным переездом (FLIP):
      при смене количества они не перескакивают рывком, а съезжают на место. */
   function sortReactionRow(row, model){
@@ -5930,7 +5969,7 @@ const cm = root.querySelector('.chat-main');
         });
       })();
       const box = $('#chat-msgs', root);
-      if (box){ balanceReactionMeta(box); fitInlineMeta(box); scheduleBalanceReactions(); }
+      if (box){ layoutMessageMeta(box); scheduleBalanceReactions(); }
       const hideUntilReady = box && lastRenderedChat !== c.id;
       if (box) lastRenderedChat = c.id;
       if (hideUntilReady) box.style.visibility = 'hidden';

@@ -230,10 +230,14 @@
   function annotToolsHtml(){
     const ico = (d,w=16)=>`<svg viewBox="0 0 24 24" width="${w}" height="${w}"><path d="${d}" fill="currentColor"/></svg>`;
     return `<div class="cap-palette cap-color-editor" role="dialog" aria-label="Редактор цвета">
-      <div class="cap-ce-head"><span class="cap-ce-dot"></span><span class="cap-ce-hex">#FF5C5C</span></div>
-      <label class="cap-ce-row"><span>H</span><input type="range" data-ce-h min="0" max="360" step="1" value="0" aria-label="Оттенок"></label>
-      <label class="cap-ce-row"><span>S</span><input type="range" data-ce-s min="0" max="100" step="1" value="100" aria-label="Насыщенность"></label>
-      <label class="cap-ce-row"><span>L</span><input type="range" data-ce-l min="0" max="100" step="1" value="60" aria-label="Яркость"></label>
+      <div class="cap-ce-sv" data-ce-sv><span class="cap-ce-thumb" data-ce-thumb></span></div>
+      <label class="cap-ce-hue"><input type="range" data-ce-h min="0" max="360" step="1" value="0" aria-label="Оттенок"></label>
+      <div class="cap-ce-nums">
+        <label>R<input type="number" data-ce-r min="0" max="255" step="1" value="255" aria-label="Красный"></label>
+        <label>G<input type="number" data-ce-g min="0" max="255" step="1" value="92" aria-label="Зелёный"></label>
+        <label>B<input type="number" data-ce-b min="0" max="255" step="1" value="92" aria-label="Синий"></label>
+      </div>
+      <label class="cap-ce-hexrow"><span class="cap-ce-dot"></span><input class="cap-ce-hex-in" data-ce-hex-in type="text" value="#FF5C5C" maxlength="7" aria-label="HEX"></label>
     </div>
     <button type="button" data-atool="cursor" title="Курсор — нажимать элементы приложения">${ico('M5 3l14 8-6 1-3 7L5 3Z')}</button>
     <button type="button" data-atool="hand" title="Рука — двигать и растягивать выделенное">${ico('M8 11V6.5a1.5 1.5 0 0 1 3 0V11m0 0V5a1.5 1.5 0 0 1 3 0v6m0 0V6.5a1.5 1.5 0 0 1 3 0V14c0 4.2-2.8 7-7 7H9a5.5 5.5 0 0 1-5.5-5.5v-3a1.5 1.5 0 0 1 3 0V14',17)}</button>
@@ -243,6 +247,7 @@
     <button type="button" data-atool="arrow" title="Стрелка">↗</button>
     <button type="button" data-atool="pen" title="Маркер">✎</button>
     <button type="button" data-atool="text" title="Текст">T</button>
+    <span class="cap-fontctl" data-fontctl title="Размер текста"><button type="button" data-fs-dec title="Меньше шрифт">A−</button><span class="cap-fs-val" data-fs-val>28</span><button type="button" data-fs-inc title="Больше шрифт">A+</button></span>
     <span class="spacer"></span>
     <button type="button" class="cap-sw" data-color="#ff5c5c" style="--c:#ff5c5c" title="Красный"></button>
     <button type="button" class="cap-sw" data-color="#ffd166" style="--c:#ffd166" title="Жёлтый"></button>
@@ -260,36 +265,61 @@
     const palette = bar.querySelector('.cap-palette');
     const cbtn = bar.querySelector('[data-color-toggle]');
     const dot = bar.querySelector('.cap-color-dot');
-    const toHsl = hex => {
+    let curH = 0, curS = 100, curV = 60;
+    const parseHex = hex => {
       const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || ''));
       let r=255,g=92,b=92;
-      if (m){
-        let h=m[1]; if (h.length===3) h=h.split('').map(x=>x+x).join('');
-        r=parseInt(h.slice(0,2),16); g=parseInt(h.slice(2,4),16); b=parseInt(h.slice(4,6),16);
-      }
+      if (m){ let h=m[1]; if (h.length===3) h=h.split('').map(x=>x+x).join(''); r=parseInt(h.slice(0,2),16); g=parseInt(h.slice(2,4),16); b=parseInt(h.slice(4,6),16); }
+      return [r,g,b];
+    };
+    const toHex = (r,g,b) => '#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+    const rgbToHsv = (r,g,b) => {
       r/=255; g/=255; b/=255;
       const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
-      let hh=0, ll=(mx+mn)/2, ss=0;
-      if (d){ ss = ll>0.5 ? d/(2-mx-mn) : d/(mx+mn); hh = mx===r ? (g-b)/d+(g<b?6:0) : mx===g ? (b-r)/d+2 : (r-g)/d+4; hh*=60; }
-      return { h:Math.round(hh), s:Math.round(ss*100), l:Math.round(ll*100) };
+      let h=0, s=0; const v=mx;
+      if (d){ s = mx ? d/mx : 0; h = mx===r ? (g-b)/d+(g<b?6:0) : mx===g ? (b-r)/d+2 : (r-g)/d+4; h*=60; }
+      return { h, s:s*100, v:v*100 };
     };
-    const fromHsl = (h,s,l) => {
-      h=((h%360)+360)%360; s=Math.max(0,Math.min(100,s))/100; l=Math.max(0,Math.min(100,l))/100;
-      const c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m=l-c/2;
+    const hsvToRgb = (h,s,v) => {
+      h=((h%360)+360)%360; s=Math.max(0,Math.min(100,s))/100; v=Math.max(0,Math.min(100,v))/100;
+      const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
       let r=0,g=0,b=0;
       if (h<60){r=c;g=x;} else if (h<120){r=x;g=c;} else if (h<180){g=c;b=x;} else if (h<240){g=x;b=c;} else if (h<300){r=x;b=c;} else {r=c;b=x;}
-      const hx=v=>Math.round((v+m)*255).toString(16).padStart(2,'0');
-      return '#'+hx(r)+hx(g)+hx(b);
+      return [Math.round((r+m)*255), Math.round((g+m)*255), Math.round((b+m)*255)];
+    };
+    const svEl = bar.querySelector('[data-ce-sv]');
+    const thumbEl = bar.querySelector('[data-ce-thumb]');
+    const hueEl = bar.querySelector('[data-ce-h]');
+    const rEl = bar.querySelector('[data-ce-r]'), gEl = bar.querySelector('[data-ce-g]'), bEl = bar.querySelector('[data-ce-b]');
+    const hexEl = bar.querySelector('[data-ce-hex-in]');
+    const ceDot = bar.querySelector('.cap-ce-dot');
+    const setVal = (el, val) => { if (el && document.activeElement !== el) el.value = val; };
+    const paintEditor = (r,g,b) => {
+      const hx = toHex(r,g,b);
+      if (dot) dot.style.background = hx;
+      if (ceDot) ceDot.style.background = hx;
+      bar.querySelectorAll('.cap-sw').forEach(b => b.classList.toggle('on', String(b.dataset.color).toLowerCase() === hx.toLowerCase()));
+      if (svEl) svEl.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${Math.round(curH)} 100% 50%))`;
+      if (thumbEl){ thumbEl.style.left = curS + '%'; thumbEl.style.top = (100 - curV) + '%'; thumbEl.style.background = hx; }
+      setVal(hueEl, Math.round(curH)); setVal(rEl, r); setVal(gEl, g); setVal(bEl, b); setVal(hexEl, hx.toUpperCase());
+      return hx;
+    };
+    const applyRgb = (r,g,b,fromHsv) => {
+      if (!fromHsv){
+        const hsv = rgbToHsv(r,g,b);
+        if (hsv.v > 0.5){ if (hsv.s > 0.5) curH = hsv.h; curS = hsv.s; }
+        curV = hsv.v;
+      }
+      return paintEditor(r,g,b);
     };
     const syncColor = c => {
-      if (dot) dot.style.background = c;
-      bar.querySelectorAll('.cap-sw').forEach(b => b.classList.toggle('on', String(b.dataset.color).toLowerCase() === String(c).toLowerCase()));
-      const pv = bar.querySelector('.cap-ce-dot'); if (pv) pv.style.background = c;
-      const hx = bar.querySelector('.cap-ce-hex'); if (hx) hx.textContent = String(c).toUpperCase();
-      const hsl = toHsl(c);
-      const setR = (sel, v) => { const el = bar.querySelector(sel); if (el && document.activeElement !== el) el.value = v; };
-      setR('[data-ce-h]', hsl.h); setR('[data-ce-s]', hsl.s); setR('[data-ce-l]', hsl.l);
+      const [r,g,b] = parseHex(c);
+      const hsv = rgbToHsv(r,g,b);
+      if (hsv.v > 0.5){ if (hsv.s > 0.5) curH = hsv.h; curS = hsv.s; }
+      curV = hsv.v;
+      paintEditor(r,g,b);
     };
+    const commitRgb = (r,g,b,fromHsv) => { const hx = applyRgb(r,g,b,fromHsv); api.setColor(hx); return hx; };
     if (cbtn && palette) cbtn.onclick = e => {
       e.stopPropagation();
       const on = !palette.classList.contains('open');
@@ -299,17 +329,39 @@
       if (on) syncColor(api.getColor());
     };
     bar.querySelectorAll('.cap-sw').forEach(b => b.onclick = () => { api.setColor(b.dataset.color); syncColor(b.dataset.color); });
-    const ceInputs = [...bar.querySelectorAll('[data-ce-h],[data-ce-s],[data-ce-l]')];
-    ceInputs.forEach(inp => inp.oninput = () => {
-      const h = +(bar.querySelector('[data-ce-h]')||{value:0}).value;
-      const sat = +(bar.querySelector('[data-ce-s]')||{value:0}).value;
-      const l = +(bar.querySelector('[data-ce-l]')||{value:0}).value;
-      const hex = fromHsl(h, sat, l);
-      api.setColor(hex); syncColor(hex);
-    });
+    if (hueEl) hueEl.oninput = () => { curH = +hueEl.value; const [r,g,b] = hsvToRgb(curH, curS, curV); api.setColor(applyRgb(r,g,b,true)); };
+    if (svEl){
+      let svDrag = false;
+      const svMove = e => {
+        const r = svEl.getBoundingClientRect();
+        curS = Math.max(0, Math.min(100, (e.clientX - r.left) / Math.max(1, r.width) * 100));
+        curV = Math.max(0, Math.min(100, (1 - (e.clientY - r.top) / Math.max(1, r.height)) * 100));
+        const [rr,gg,bb] = hsvToRgb(curH, curS, curV);
+        api.setColor(applyRgb(rr,gg,bb,true));
+      };
+      svEl.addEventListener('pointerdown', e => { e.preventDefault(); svDrag = true; try { svEl.setPointerCapture(e.pointerId); } catch(err){} svMove(e); });
+      svEl.addEventListener('pointermove', e => { if (svDrag) svMove(e); });
+      const svEnd = () => { svDrag = false; };
+      svEl.addEventListener('pointerup', svEnd); svEl.addEventListener('pointercancel', svEnd);
+    }
+    [rEl,gEl,bEl].forEach(el => { if (el) el.oninput = () => {
+      const r = Math.max(0, Math.min(255, +(rEl?.value || 0)));
+      const g = Math.max(0, Math.min(255, +(gEl?.value || 0)));
+      const b = Math.max(0, Math.min(255, +(bEl?.value || 0)));
+      commitRgb(r,g,b,false);
+    }; });
+    if (hexEl) hexEl.oninput = () => { const v = hexEl.value.trim(); if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){ const [r,g,b] = parseHex(v); commitRgb(r,g,b,false); } };
+    const fsVal = bar.querySelector('[data-fs-val]');
+    const syncFont = () => { if (fsVal && api.getFontSize) fsVal.textContent = api.getFontSize(); };
+    const fsStep = d => { if (!api.setFontSize) return; const cur = api.getFontSize ? api.getFontSize() : 28; const next = Math.max(10, Math.min(96, cur + d)); api.setFontSize(next); syncFont(); };
+    const fsDec = bar.querySelector('[data-fs-dec]'), fsInc = bar.querySelector('[data-fs-inc]');
+    if (fsDec) fsDec.onclick = () => fsStep(-2);
+    if (fsInc) fsInc.onclick = () => fsStep(2);
+    syncFont();
+    const setActive = t => { bar.querySelectorAll('[data-atool]').forEach(x => x.classList.toggle('on', x.dataset.atool === t)); bar.classList.toggle('is-text-tool', t === 'text'); };
     bar.querySelectorAll('[data-atool]').forEach(b => b.onclick = () => {
       api.setTool(b.dataset.atool);
-      bar.querySelectorAll('[data-atool]').forEach(x => x.classList.toggle('on', x === b));
+      setActive(b.dataset.atool);
     });
     const u = bar.querySelector('[data-cap-undo]'); if (u) u.onclick = api.undo;
     const r = bar.querySelector('[data-cap-redo]'); if (r) r.onclick = api.redo;
@@ -321,10 +373,9 @@
       }
     };
     document.addEventListener('pointerdown', onDoc, true);
-    const setActive = t => bar.querySelectorAll('[data-atool]').forEach(x => x.classList.toggle('on', x.dataset.atool === t));
     setActive(api.getTool());
     syncColor(api.getColor());
-    return { setActive, syncColor, cleanup(){ document.removeEventListener('pointerdown', onDoc, true); document.body.classList.remove('cap-palette-open'); } };
+    return { setActive, syncColor, syncFont, cleanup(){ document.removeEventListener('pointerdown', onDoc, true); document.body.classList.remove('cap-palette-open'); } };
   }
 
   /* Пока идёт снимок, редактор или запись — новый захват не запускаем:
@@ -357,6 +408,7 @@
        захватывается в картинку только по кнопке ✓. */
     const live = !base;
     if (shot) shot.root.remove();
+    document.querySelectorAll('.cap-editor').forEach(r => r.remove());
     const root = el('div', 'cap-editor' + (live ? ' cap-editor--live' : ''));
     root.innerHTML = `<div class="cap-editor__stage"><canvas></canvas></div>
       <div class="cap-tools">${annotToolsHtml()}
@@ -406,13 +458,15 @@
       }
       applyView();
     };
-    shot = { root, base, live, tool: live ? 'cursor' : 'hand', crop: null, shapes: [], redo: [], sel:null, color:'#ff5c5c', line: 4, onAttach, canvas, guides, get viewZoom(){return viewZoom}, get pan(){return {x:panX,y:panY}} };
+    shot = { root, base, live, tool: live ? 'cursor' : 'hand', crop: null, shapes: [], redo: [], sel:null, color:'#ff5c5c', fontSize: TEXT_PT, line: 4, onAttach, canvas, guides, get viewZoom(){return viewZoom}, get pan(){return {x:panX,y:panY}} };
     if (live) root.classList.add('is-cursor');
     toolbar = wireAnnotTools(root, {
       getTool:()=>shot.tool,
       setTool:t=>{ shot.tool=t; root.classList.toggle('is-cursor', t==='cursor'); if (t!=='select'){ hoverTarget=null; hoverCur=null; hoverAlpha=0; shot.hoverBox=null; } syncCursor(); draw(); },
       getColor:()=>shot.color,
       setColor:c=>{ shot.color=c; },
+      getFontSize:()=>shot.fontSize || TEXT_PT,
+      setFontSize:v=>{ shot.fontSize = v; },
       undo:()=>{ if(shot.shapes.length){ shot.redo.push(shot.shapes.pop()); draw(); } },
       redo:()=>{ if(shot.redo.length){ shot.shapes.push(shot.redo.pop()); draw(); } },
       clear:()=>{ shot.shapes=[]; shot.redo=[]; shot.sel=null; draw(); }
@@ -450,7 +504,7 @@
       } else if (sh.tool === 'text'){
         /* Кегль в точках снимка: 28 pt — столько же, сколько в поле ввода.
            Раньше шрифт зависел от толщины линии и получался ~16 px. */
-        x.font = `700 ${TEXT_PT * (sh.k || 1)}px ${TEXT_FONT}`;
+        x.font = `700 ${(sh.fs || TEXT_PT) * (sh.k || 1)}px ${TEXT_FONT}`;
         x.textBaseline = 'top';
         x.fillText(sh.text || '', sh.x, sh.y);
       }
@@ -631,7 +685,7 @@
       /* Кегль поля ввода совпадает с итоговым текстом на картинке:
          физический кегль = TEXT_PT * guides.scale, а на экране он
          показывается с масштабом холста. */
-      const fontPx = TEXT_PT * (shot.guides.scale || 1) * scale;
+      const fontPx = (shot.fontSize || TEXT_PT) * (shot.guides.scale || 1) * scale;
       const fontCss = `700 ${fontPx}px ${TEXT_FONT}`;
       const measureW = t => { ctx.save(); ctx.font = fontCss; const w = ctx.measureText(t || '').width; ctx.restore(); return w; };
       const fitW = t => Math.max(measureW('Текст') + 10, measureW(t) + fontPx * 0.5) + 'px';
@@ -650,7 +704,7 @@
       document.body.appendChild(inp);
       const done = () => {
         const t = inp.value.trim();
-        if (t) shot.shapes.push({ tool:'text', x:p.x, y:p.y, text:t, color:shot.color, width:shot.line, k: shot.guides.scale || 1 });
+        if (t) shot.shapes.push({ tool:'text', x:p.x, y:p.y, text:t, color:shot.color, fs: shot.fontSize || TEXT_PT, width:shot.line, k: shot.guides.scale || 1 });
         inp.remove(); draw();
       };
       inp.onblur = done;
@@ -740,7 +794,18 @@
       const out=document.createElement('canvas'); out.width=shot.base.width; out.height=shot.base.height; const x=out.getContext('2d'); x.drawImage(shot.base,0,0); shot.shapes.forEach(sh=>drawShape(x,sh));
       return out.toDataURL('image/jpeg', .86);
     }
-    function close(){ document.removeEventListener('keydown',keys,true); if (toolbar) toolbar.cleanup(); if (hoverRaf) cancelAnimationFrame(hoverRaf); root.remove(); shot=null; }
+    function close(){
+      if (root.dataset.closing) return;
+      root.dataset.closing = '1';
+      document.removeEventListener('keydown',keys,true);
+      if (toolbar) toolbar.cleanup();
+      if (hoverRaf) cancelAnimationFrame(hoverRaf);
+      root.classList.add('is-closing');
+      const tools = root.querySelector('.cap-tools'); if (tools) tools.classList.add('is-hiding');
+      root.style.pointerEvents = 'none';
+      shot = null;
+      setTimeout(() => root.remove(), 200);
+    }
     if (live){ canvas.width = innerWidth; canvas.height = innerHeight; }
     else { canvas.width=base.width; canvas.height=base.height; }
     draw();
@@ -808,10 +873,11 @@
       await new Promise((res,rej)=>{ video.onloadedmetadata=res; video.onerror=rej; setTimeout(res,1200); });
       await video.play();
       const vw=video.videoWidth||innerWidth*devicePixelRatio, vh=video.videoHeight||innerHeight*devicePixelRatio;
+      document.querySelectorAll('.cap-rec-live,.cap-rec-bar').forEach(n=>n.remove());
       const root=el('div','cap-rec-live'); root.innerHTML='<canvas class="cap-anno"></canvas><div class="cap-tools cap-rec-tools">' + annotToolsHtml() + '</div>';
       document.body.appendChild(root);
       const anno=$('.cap-anno',root); anno.width=innerWidth*devicePixelRatio; anno.height=innerHeight*devicePixelRatio; anno.style.width=innerWidth+'px'; anno.style.height=innerHeight+'px';
-      const actx=anno.getContext('2d'); let tool='cursor', shapes=[], redo=[], drawing=null, drawColor='#ff5c5c';
+      const actx=anno.getContext('2d'); let tool='cursor', shapes=[], redo=[], drawing=null, drawColor='#ff5c5c', drawFontSize=22;
       /* Кадр записи ограничен 1440×900: интерфейс остаётся читаемым, а вес
          видео падает в разы — полноразмерный Retina-холст давал ~13 МБ за 20 с. */
       const k=Math.min(1,1440/vw,900/vh);
@@ -829,7 +895,7 @@
       const mp4Types=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1.42001E','video/mp4;codecs=avc1','video/mp4']; const webm=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'; const mime=mp4Types.find(t=>MediaRecorder.isTypeSupported(t))||webm; const ext=mime.includes('mp4')?'mp4':'webm'; const chunks=[]; const mr=new MediaRecorder(out,{mimeType:mime,videoBitsPerSecond:1400000,audioBitsPerSecond:64000});
       mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       const bar=el('div','cap-rec-bar','<b>● Запись</b><span class="cap-rec-time">00:00</span><button class="btn btn--ghost btn--sm" data-recsnap>Снимок</button><button class="btn btn--ghost btn--sm" data-rzoom>Зум</button><button class="btn btn--ghost btn--sm" data-pause>Пауза</button><button class="btn btn--ghost btn--sm" data-cancel title="Прервать запись без сохранения">Отменить</button><button class="btn btn--danger btn--sm" data-stop>Остановить</button>'); document.body.appendChild(bar);
-      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${22*scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
+      const drawShapes=(c,scale=1)=>{ shapes.forEach(sh=>{ c.save(); c.strokeStyle=sh.color||'#ff5c5c';c.fillStyle=c.strokeStyle;c.lineWidth=4*scale;c.lineCap='round';c.lineJoin='round'; if(sh.tool==='rect'||sh.tool==='select'){if(sh.tool==='select')c.setLineDash([7*scale,4*scale]);c.strokeRect(sh.x*scale,sh.y*scale,sh.w*scale,sh.h*scale);} else if(sh.tool==='ellipse'){c.beginPath();c.ellipse((sh.x+sh.w/2)*scale,(sh.y+sh.h/2)*scale,Math.abs(sh.w/2)*scale,Math.abs(sh.h/2)*scale,0,0,Math.PI*2);c.stroke();} else if(sh.tool==='arrow'){const ex=(sh.x+sh.w)*scale,ey=(sh.y+sh.h)*scale;c.beginPath();c.moveTo(sh.x*scale,sh.y*scale);c.lineTo(ex,ey);c.stroke();const a=Math.atan2(sh.h,sh.w),l=16*scale;c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a-.5),ey-l*Math.sin(a-.5));c.moveTo(ex,ey);c.lineTo(ex-l*Math.cos(a+.5),ey-l*Math.sin(a+.5));c.stroke();} else if(sh.tool==='pen'){c.beginPath();sh.points.forEach((p,i)=>i?c.lineTo(p.x*scale,p.y*scale):c.moveTo(p.x*scale,p.y*scale));c.stroke();} else if(sh.tool==='text'){c.font=`700 ${(sh.fs || 22) * scale}px system-ui`;c.textBaseline='top';c.fillText(sh.text,sh.x*scale,sh.y*scale);} c.restore(); }); };
       let hoverBox = null, hoverTarget = null, hoverCur = null, hoverAlpha = 0, hoverRaf = 0;
       const redraw=()=>{ actx.clearRect(0,0,anno.width,anno.height); actx.save(); actx.scale(devicePixelRatio,devicePixelRatio); drawShapes(actx,1); /* Рамка кропа зума: видно, какая область попадёт в кадр. */ if (zoom){ actx.save(); actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(zoom.x,zoom.y,zoom.w,zoom.h); actx.restore(); } if (hoverBox){ actx.save(); actx.globalAlpha = hoverAlpha; actx.strokeStyle='#4cc9f0'; actx.lineWidth=2; actx.setLineDash([7,4]); actx.strokeRect(hoverBox.x,hoverBox.y,hoverBox.w,hoverBox.h); actx.restore(); } actx.restore(); };
       const stepHover = () => {
@@ -947,6 +1013,8 @@
         setTool:t=>{ tool=t; anno.style.pointerEvents=(t==='cursor')?'none':'auto'; anno.style.cursor = t==='hand' ? 'grab' : (t==='cursor' ? 'default' : 'crosshair'); if (t!=='select') setHoverTarget(null); },
         getColor:()=>drawColor,
         setColor:c=>{ drawColor=c; },
+        getFontSize:()=>drawFontSize,
+        setFontSize:v=>{ drawFontSize=v; },
         undo:()=>{ if(shapes.length){ redo.push(shapes.pop()); redraw(); } },
         redo:()=>{ if(redo.length){ shapes.push(redo.pop()); redraw(); } },
         clear:()=>{ shapes=[]; redo=[]; redraw(); }
@@ -1007,7 +1075,7 @@
         window.addEventListener('pointercancel', pickUp, true);
         pickDraw();
       };
-      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 22px system-ui;line-height:1.2;min-width:90px;caret-color:'+drawColor;document.body.appendChild(inp);setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
+      anno.addEventListener('pointerdown',e=>{ if(tool==='cursor')return; if(tool==='hand'){ const s=hitShapeAt(e.clientX,e.clientY); if(s){ dragShape={ sh:s, sx:e.clientX, sy:e.clientY, x:s.x||0, y:s.y||0, pts:s.points?s.points.map(p=>({x:p.x,y:p.y})):null }; anno.style.cursor='grabbing'; try{ anno.setPointerCapture(e.pointerId); }catch(err){} } return; } const p=pt(e); if(tool==='select'){ const list=document.elementsFromPoint(e.clientX,e.clientY).filter(el=>!el.closest('.cap-rec-live,.cap-rec-bar,.cap-tools')); const t=list.find(el=>el && el!==document.documentElement && el!==document.body); if(!t)return; const r=t.getBoundingClientRect(); shapes.push({tool:'select',x:r.left,y:r.top,w:r.width,h:r.height,color:'#4cc9f0'}); redraw(); return; } if(tool==='text'){ e.preventDefault(); const inp=document.createElement('input');inp.placeholder='Текст';inp.style.cssText='position:fixed;z-index:10000;left:'+p.x+'px;top:'+p.y+'px;background:transparent;border:0;outline:none;padding:0;margin:0;color:'+drawColor+';font:700 '+drawFontSize+'px system-ui;line-height:1.2;min-width:'+Math.max(90, drawFontSize * 3.2)+'px;caret-color:'+drawColor;document.body.appendChild(inp);setTimeout(()=>inp.focus(),0);let fin=false;const done=()=>{if(fin)return;fin=true;const v=inp.value.trim();if(v){shapes.push({tool:'text',x:p.x,y:p.y,text:v,color:drawColor,fs:drawFontSize});redraw();}inp.remove();};inp.onblur=done;inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();done();}else if(ev.key==='Escape'){ev.preventDefault();inp.value='';done();}};return;} drawing={tool,x:p.x,y:p.y,w:0,h:0,points:[p],color:drawColor}; shapes.push(drawing); });
       anno.addEventListener('pointermove',e=>{
         if (dragShape){
           const d = dragShape, dx = e.clientX - d.sx, dy = e.clientY - d.sy;
@@ -1076,7 +1144,11 @@
         stream.getTracks().forEach(t=>t.stop());
         privacyOff(); document.body.classList.remove('is-recording');
         if (rec && rec.reveal) document.removeEventListener('click', rec.reveal, true);
-        bar.remove(); root.remove(); rec = null;
+        root.classList.add('is-closing'); bar.classList.add('is-hiding');
+        const rt = root.querySelector('.cap-tools'); if (rt) rt.classList.add('is-hiding');
+        root.style.pointerEvents = 'none';
+        setTimeout(() => { root.remove(); bar.remove(); }, 200);
+        rec = null;
         /* Сервисный флаг загрузки снимается здесь же: раньше он оставался
            true после записи, и следующий снимок/запись отвечали «уже идёт». */
         capturing = false;
