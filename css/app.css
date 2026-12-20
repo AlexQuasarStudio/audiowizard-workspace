@@ -964,7 +964,7 @@ body.zen .day-sep.on-scroll{top:var(--pin-off, 0px)}
 /* Время и галочки — всегда у нижнего края пузыря (и после реакций),
    прижаты вправо, даже если сообщение широкое. Строка не переносится:
    реакции живут слева в этой же строке, переносятся только пилюли. */
-.msg__foot{display:flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px}
+.msg__foot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px;margin-top:4px}
 /* Реакции слева, время справа — одной строкой под текстом. */
 .msg__foot .msg__reactions{margin-right:auto;display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
 .msg__foot--react{gap:10px}
@@ -1904,8 +1904,9 @@ body.win-dragging *{user-select:none!important}
 .msg__bubble .msg__meta .time{float:none;margin:0}
 /* Реакции всегда у левого края пузыря, время — справа на той же строке.
    Не поместились в строку — реакции и мета переносятся вместе. */
-.msg__bubble .msg__meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-width:0;margin-top:4px}
-.msg__bubble .msg__meta-row .msg__reactions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:auto;max-width:100%;min-width:0;margin:0}
+.msg__bubble .msg__meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;width:100%;min-width:0;margin-top:4px}
+.msg__bubble .msg__meta-row .msg__reactions{display:contents}
+.msg__bubble .msg__meta-row .react-pill{flex:none}
 .msg__bubble .msg__meta-row .time{float:none;margin:0 0 0 auto;flex:none}
 .msg--own .msg__bubble .time{color:var(--muted)}
 .msg--own .msg__bubble{min-width:0}
@@ -2011,7 +2012,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1624");mask-image:url("../bg/pattern-ai.svg?v=1624");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1625");mask-image:url("../bg/pattern-ai.svg?v=1625");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2097,7 +2098,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1624");mask-image:url("../bg/pattern-ai.svg?v=1624");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1625");mask-image:url("../bg/pattern-ai.svg?v=1625");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -2974,7 +2975,8 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 .cap-editor--live.is-cursor .cap-editor__stage{opacity:1;pointer-events:none}
 .cap-editor--live.is-cursor .cap-editor__stage canvas{pointer-events:none}
 .cap-editor--live .cap-tools{pointer-events:auto}
-.cap-editor--live .cap-zoomctl,.cap-editor--live [data-cap-crop]{display:none!important}
+.cap-editor--live .cap-zoomctl,.cap-editor--live [data-cap-crop],.cap-editor--live .cap-crop-apply{display:none!important}
+.cap-editor--live .cap-shot-bar{pointer-events:auto}
 /* Сцена занимает весь экран: панель инструментов — отдельной строкой снизу,
    поэтому картинка растягивается на всё доступное место и не «виснет»
    по центру с потерянными полями. */
@@ -2997,15 +2999,31 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 .modal--install .modal__h{justify-content:flex-end;border:0;padding:8px 10px 0;min-height:38px}
 
 .cap-tools{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8100;display:flex;align-items:center;gap:2px;padding:6px 8px;border-radius:16px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--border-2);box-shadow:0 12px 40px rgba(0,0,0,.32);backdrop-filter:blur(18px)}
+/* Верхняя панель действий редактора снимка — отдельно от единой панели
+   инструментов, чтобы у записи и скринов она была одинаковой. */
+.cap-shot-bar{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:14px;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--border-2);box-shadow:0 12px 36px rgba(0,0,0,.28);backdrop-filter:blur(18px);max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center;pointer-events:auto}
+.cap-shot-bar button{width:34px;height:34px;border:0;border-radius:9px;background:none;color:var(--text);font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cap-shot-bar button:hover,.cap-shot-bar button.on{background:var(--accent-soft);color:var(--accent)}
+.cap-shot-bar .cap-ready{width:44px!important;height:44px!important;border-radius:50%!important;background:var(--red)!important;color:#fff!important;font-size:21px!important;font-weight:800;box-shadow:0 8px 22px rgba(190,60,60,.4);margin-left:4px}
+.cap-shot-bar .cap-ready:hover{filter:brightness(1.08);background:var(--red)!important;color:#fff!important}
+.cap-shot-bar .cap-crop-apply{width:34px!important;height:34px!important;border-radius:9px!important;background:var(--green,#30a46c)!important;color:#fff!important;font-size:16px!important;font-weight:800}
+/* Палитра цветов: плавно выезжает над панелью и закрывается вторым кликом. */
+.cap-palette{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%) translateY(8px) scale(.96);transform-origin:50% 100%;opacity:0;visibility:hidden;pointer-events:none;display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--panel) 96%,transparent);border:1px solid var(--border-2);box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(18px);transition:opacity .18s var(--ease),transform .18s var(--ease),visibility .18s var(--ease);z-index:3}
+.cap-palette.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1)}
+.cap-tools button.cap-sw{width:24px;height:24px;padding:0;border-radius:50%;border:0;background:var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.25);flex:none;transition:transform .14s var(--ease),box-shadow .14s var(--ease)}
+.cap-tools button.cap-sw:hover{transform:scale(1.12);background:var(--c);color:inherit}
+.cap-tools button.cap-sw.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+.cap-color-btn .cap-color-dot{display:block;width:18px;height:18px;border-radius:50%;background:#ff5c5c;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--border-2)}
+.cap-color-btn.on{background:var(--accent-soft);color:var(--accent)}
 .cap-tools button{width:34px;height:34px;border:0;border-radius:9px;background:none;color:var(--text);font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .cap-tools button:hover,.cap-tools button.on{background:var(--accent-soft);color:var(--accent)}
 .cap-tools .spacer{width:8px}
-.cap-tools .cap-crop-apply{width:34px!important;height:34px!important;border-radius:9px!important;background:var(--green,#30a46c)!important;color:#fff!important;font-size:16px!important;font-weight:800}
+.cap-shot-bar .cap-crop-apply,.cap-tools .cap-crop-apply{width:34px!important;height:34px!important;border-radius:9px!important;background:var(--green,#30a46c)!important;color:#fff!important;font-size:16px!important;font-weight:800}
 /* Панель снимка — поверх кадра, как у записи: не отнимает высоту у сцены
    и не сдвигает картинку при появлении. */
 .cap-editor .cap-tools{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:8100;flex:none;margin:0;width:max-content;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center;row-gap:2px;pointer-events:auto}
-.cap-tools .cap-ready{width:44px!important;height:44px!important;border-radius:50%!important;background:var(--red)!important;color:#fff!important;font-size:21px!important;font-weight:800;box-shadow:0 8px 22px rgba(190,60,60,.4);margin-left:4px}
-.cap-tools .cap-ready:hover{filter:brightness(1.08);background:var(--red)!important;color:#fff!important}
+.cap-shot-bar .cap-ready,.cap-tools .cap-ready{width:44px!important;height:44px!important;border-radius:50%!important;background:var(--red)!important;color:#fff!important;font-size:21px!important;font-weight:800;box-shadow:0 8px 22px rgba(190,60,60,.4);margin-left:4px}
+.cap-shot-bar .cap-ready:hover,.cap-tools .cap-ready:hover{filter:brightness(1.08);background:var(--red)!important;color:#fff!important}
 
 /* Welcome/install modal: как «О приложении» — blur, скролл, без хрома окна */
 .modal--welcome{overflow:visible;max-height:min(88vh,760px)}
@@ -3175,13 +3193,13 @@ body.capture-privacy .rp-file-row{filter:blur(7px)!important;user-select:none!im
 /* Масштаб снимка: − / процент / +. Кнопки компактные, чтобы панель
    инструментов не переносилась на телефоне. */
 .cap-zoomctl{display:inline-flex;align-items:center;gap:0;border:1px solid var(--border);border-radius:9px;overflow:hidden;flex:none}
-.cap-tools .cap-zoomctl button{width:28px;height:30px;border-radius:0;border:0;font-size:16px;line-height:1}
-.cap-tools .cap-zoomctl button[data-cap-zoom-val]{width:48px;font-size:10.5px;font-weight:700;color:var(--muted);background:var(--bg-2)}
-.cap-tools .cap-zoomctl button:hover{background:var(--accent-soft);color:var(--accent)}
+.cap-zoomctl button{width:28px;height:30px;border-radius:0;border:0;font-size:16px;line-height:1}
+.cap-zoomctl button[data-cap-zoom-val]{width:48px;font-size:10.5px;font-weight:700;color:var(--muted);background:var(--bg-2)}
+.cap-zoomctl button:hover{background:var(--accent-soft);color:var(--accent)}
 .cap-editor.is-zoomed .cap-editor__stage{overflow:hidden;cursor:grabbing}
 @media (max-width:520px){
-  .cap-tools .cap-zoomctl button[data-cap-zoom-val]{width:42px}
-  .cap-tools .cap-zoomctl button{width:26px;height:28px}
+  .cap-zoomctl button[data-cap-zoom-val]{width:42px}
+  .cap-zoomctl button{width:26px;height:28px}
 }
 
 /* Горячие клавиши: комбинация всегда у правого края, не у названия. */
