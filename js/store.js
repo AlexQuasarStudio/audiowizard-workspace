@@ -508,6 +508,22 @@ function seedState(){
     demoFiles.history.push({ t: days(5), txt: 'Объём разделён по файлам: episode17_raw.m4a — Мария, 44,5 мин; episode17_part2.m4a — Иван, 44,5 мин' });
   }
 
+  /* Демо раздачи по файлам в заказе в ожидании: AW-1044 с двумя исполнителями. */
+  const demoWaiting = orders.find(o => o.id === 'o3');
+  if (demoWaiting){
+    demoWaiting.volume = 24; demoWaiting.volume_unit = 'page';
+    demoWaiting.executors = [
+      { uid:'u-ex3', amount:4000, is_paid:false },
+      { uid:'u-ex4', amount:3600, is_paid:false }
+    ];
+    demoWaiting.files = [
+      { name:'dogovor_1_de.pdf', size:1200000, type:'application/pdf', duration:0, volumes:{ 'u-ex3':12, 'u-ex4':0 } },
+      { name:'dogovor_2_de.pdf', size:1300000, type:'application/pdf', duration:0, volumes:{ 'u-ex3':0, 'u-ex4':12 } }
+    ];
+    demoWaiting.history = demoWaiting.history || [];
+    demoWaiting.history.push({ t: days(1), txt: 'Файлы розданы: dogovor_1_de.pdf — 12 стр. Ирине, dogovor_2_de.pdf — 12 стр. Ивану' });
+  }
+
   /* Финансовые доли выполненных заказов. Хранятся в самом заказе (splitAccrual):
      админу — маржа 25%, менеджеру заказа — 5%, исполнителям — их суммы.
      Долг виден там, где доля ещё не оплачена — без отдельных сущностей. */

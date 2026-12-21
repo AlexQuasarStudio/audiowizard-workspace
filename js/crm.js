@@ -751,8 +751,15 @@ const CRM = (() => {
         if (ofilter.manager && o.manager_id !== ofilter.manager) return false;
         if (ofilter.statuses.size && !ofilter.statuses.has(o.status)) return false;
         if (ofilter.pool && !(o.pool && !(o.executors||[]).length)) return false;
-        /* Долги: выполненные заказы, где не закрыты доли исполнителей/менеджеров */
-        if (ofilter.debt && !(window.Finance && Finance.hasDebt(o))) return false;
+        /* Долги/К выплате: для стаффа — незакрытые доли заказа, для исполнителя — только его невыплаченная доля */
+        if (ofilter.debt){
+          if (u.role === 'executor'){
+            const own = (o.executors || []).find(e => e.uid === u.id);
+            const amount = own ? (Number(own.amount) || 0) : 0;
+            const paid = own ? (own.paid != null ? Number(own.paid) || 0 : (own.is_paid ? amount : 0)) : 0;
+            if (!own || !['done','archived'].includes(o.status) || amount - paid <= 0) return false;
+          } else if (!(window.Finance && Finance.hasDebt(o))) return false;
+        }
         if (ofilter.niche && o.nish_id !== ofilter.niche) return false;
         if (ofilter.project && o.project_id !== ofilter.project) return false;
         /* Диапазон дат (по дате начала заказа) */
@@ -908,7 +915,7 @@ const CRM = (() => {
         <div class="filters" style="margin-top:-4px">
           <div class="chips" id="f-status">
             ${Object.entries(STATUS_META).filter(([st])=>st!=='archived'||ofilter.archived).map(([st,m])=>`<span class="chip ${ofilter.statuses.has(st)?'on':''}" data-st="${st}">${m.label}</span>`).join('')}
-            <span class="chip chip--debt ${ofilter.debt?'on':''}" id="f-debt" title="Выполненные заказы с неоплаченными долями">${icon('card','ico-sm')} Долги</span>
+            ${u.role !== 'client' ? `<span class="chip chip--debt ${ofilter.debt?'on':''}" id="f-debt" title="${u.role==='executor' ? 'Выполненные заказы с невыплаченной вашей долей' : 'Выполненные заказы с неоплаченными долями'}">${icon('card','ico-sm')} ${u.role==='executor' ? 'К выплате' : 'Долги'}</span>` : ''}
 
           </div>
         </div>
@@ -3027,7 +3034,8 @@ const CRM = (() => {
     const filesBlock = (o.files||[]).length ? o.files.map((f,i)=>{
       const locked = o.forbid_download;
       const vols = Object.entries(f.volumes||{}).filter(([uid,v]) => +v > 0 && (staff || uid === u.id));
-      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' мин'; }).join(' · ')}</div>` : '';
+      const volUnit = o.volume_unit === 'page' ? 'стр.' : o.volume_unit === 'char' ? 'зн.' : o.volume_unit === 'char_ns' ? 'зн. б/п' : 'мин';
+      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' '+volUnit; }).join(' · ')}</div>` : '';
       return `<div class="file-row">${icon(f.duration?'mic':'file')}
         <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
         ${f.duration?`<span class="audio-dur">${fmtDur(f.duration)}</span>`:''}

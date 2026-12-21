@@ -11141,11 +11141,15 @@ const cm = root.querySelector('.chat-main');
       cmpMap('Мин. оплата исполнителю', 'minExecPrice', bs.minExecPrice, as.minExecPrice);
       cmpMap('Срок, дней', 'deadlineDays', bs.deadlineDays, as.deadlineDays);
       cmpMap('Надбавка за срочность, %', 'rushPct', bs.rushPct, as.rushPct);
-      if (num(bs.clientBufferPct) !== num(as.clientBufferPct)) out.push(`Запас клиенту: ${num(bs.clientBufferPct)}% → ${num(as.clientBufferPct)}%`);
-      const lb = Array.isArray(bs.languages) ? bs.languages.length : 0;
-      const la = Array.isArray(as.languages) ? as.languages.length : 0;
-      const langSig = x => (Array.isArray(x) ? x.slice().sort().join(',') : '');
-      if (langSig(bs.languages) !== langSig(as.languages)) out.push(`Языки переводов: ${lb || 'все'} → ${la || 'все'}`);
+      const bufVal = x => { const n = Number(x && x.clientBufferPct); return Number.isFinite(n) ? n : 30; };
+      if (bufVal(bs) !== bufVal(as)) out.push(`Запас клиенту: ${bufVal(bs)}% → ${bufVal(as)}%`);
+      const allLangCodes = (typeof SMARTCAT_LANGUAGES !== 'undefined' && Array.isArray(SMARTCAT_LANGUAGES)) ? SMARTCAT_LANGUAGES.map(x => x[0]) : [];
+      const langArr = x => (Array.isArray(x) && x.length ? x.slice() : allLangCodes.slice());
+      const langSig = x => langArr(x).sort().join(',');
+      if (langSig(bs.languages) !== langSig(as.languages)){
+        const lc = x => (Array.isArray(x) && x.length ? x.length : 'все');
+        out.push(`Языки переводов: ${lc(bs.languages)} → ${lc(as.languages)}`);
+      }
       const bf = beforeFinance || {}, af = afterFinance || {};
       if (num(bf.adminMargin) !== num(af.adminMargin)) out.push(`Доля админа: ${num(bf.adminMargin)}% → ${num(af.adminMargin)}%`);
       if (num(bf.managerFee) !== num(af.managerFee)) out.push(`Доля менеджера: ${num(bf.managerFee)}% → ${num(af.managerFee)}%`);
@@ -11293,11 +11297,6 @@ const cm = root.querySelector('.chat-main');
       const save = async ()=>{
         const isAdmin = user().role === 'admin';
         let calcComment = '';
-        if (!isAdmin){
-          const c = await askApprovalComment('Изменения калькулятора', 'Поясните администратору, что изменилось в услугах, языках или долях.');
-          if (c === null) return;
-          calcComment = c;
-        }
         const beforeServices = isAdmin ? null : JSON.parse(JSON.stringify(S.calcServices || {}));
         const beforeSettings = isAdmin ? null : JSON.parse(JSON.stringify(S.calcSettings || {}));
         const beforeFinance = isAdmin ? null : JSON.parse(JSON.stringify(S.settings.finance || {}));
@@ -11372,9 +11371,14 @@ const cm = root.querySelector('.chat-main');
           const proposedSettings = JSON.parse(JSON.stringify(S.calcSettings || {}));
           const proposedFinance = JSON.parse(JSON.stringify(S.settings.finance || {}));
           const changes = describeCalcChanges(beforeServices, proposedServices, beforeSettings, proposedSettings, beforeFinance, proposedFinance);
+          const noChanges = changes.length === 1 && changes[0] === 'Без изменений';
           S.calcServices = beforeServices;
           S.calcSettings = beforeSettings;
           S.settings.finance = beforeFinance;
+          if (noChanges){ toast('Изменений нет','info'); renderSec(); return; }
+          const c = await askApprovalComment('Изменения калькулятора', 'Поясните администратору, что изменилось в услугах, языках или долях.');
+          if (c === null){ renderSec(); return; }
+          calcComment = c;
           S.settings.calcPending = { author: user().id, at: Date.now(), services: proposedServices, settings: proposedSettings, finance: proposedFinance, changes, comment: calcComment };
           saveState();
           try {
@@ -12500,6 +12504,8 @@ const cm = root.querySelector('.chat-main');
               const newTitle = m2.querySelector('#dc-title').value.trim() || doc.title;
               const newBody = m2.querySelector('#dc-body').value;
               const pay = { title:newTitle, body:newBody, media: media.length ? media : undefined };
+              const sameDoc = newTitle === doc.title && newBody === (doc.body || '') && JSON.stringify(media) === JSON.stringify(doc.media || []);
+              if (sameDoc){ toast('Изменений нет','info'); return; }
               if (user().role === 'admin'){
                 S.settings.documents[i].title = pay.title;
                 S.settings.documents[i].body = pay.body;
