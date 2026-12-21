@@ -4859,7 +4859,7 @@ ex.innerHTML = avatarHTML(user(), '');
     };
     chatScrollGuardRaf = requestAnimationFrame(step);
   }
-  function layoutMessageMeta(scope, animate = true, preRects = null){
+  function layoutMessageMeta(scope, animate = true, preRects = null, shrinkMap = null){
     const rootEl = scope || document;
     const scrollStates = captureChatScroll(rootEl);
     const bubbles = [...rootEl.querySelectorAll('.msg__bubble')];
@@ -4873,9 +4873,18 @@ ex.innerHTML = avatarHTML(user(), '');
     });
     let animated = false;
     try {
+      /* При снятии последней реакции пузырю разрешено сжаться обратно к
+         исходной ширине: сначала убираем прежний min-width, чтобы измерить
+         естественную ширину, затем при необходимости возвращаем базовую. */
+      if (shrinkMap) shrinkMap.forEach((target, b) => {
+        if (rootEl.contains(b)) setBubbleMin(b, '');
+      });
       fitReactionWidths(scope);
       balanceReactionMeta(scope);
       fitInlineMeta(scope);
+      if (shrinkMap) shrinkMap.forEach((target, b) => {
+        if (rootEl.contains(b) && target != null && +target > 0) setBubbleMin(b, Math.ceil(+target) + 'px');
+      });
       const next = states.map(({ b }) => b.getBoundingClientRect());
       restoreChatScroll(scrollStates);
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4884,15 +4893,18 @@ ex.innerHTML = avatarHTML(user(), '');
         const m = b.closest('.msg');
         const finish = () => { b.style.overflow = ''; b.style.transition = tr || ''; };
         if (!animate || reduce || !b.animate){ finish(); return; }
+        const allowShrink = !!(shrinkMap && shrinkMap.has(b));
+        const growW = nextW > prevW + .5;
+        const shrinkW = allowShrink && nextW < prevW - .5;
         const frames = [{}, {}];
         let doAnim = false;
-        if (nextW > prevW + .5){ frames[0].minWidth = prevW + 'px'; frames[1].minWidth = nextW + 'px'; doAnim = true; }
+        if (growW || shrinkW){ frames[0].minWidth = prevW + 'px'; frames[1].minWidth = nextW + 'px'; doAnim = true; }
         if (Math.abs(nextH - prevH) > .5){ frames[0].height = prevH + 'px'; frames[1].height = nextH + 'px'; b.style.overflow = 'hidden'; doAnim = true; }
         if (!doAnim){ finish(); return; }
         const opts = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
         const anim = b.animate(frames, opts);
         let animM = null;
-        if (m && m.animate && nextW > prevW + .5) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
+        if (m && m.animate && (growW || shrinkW)) animM = m.animate([{ minWidth: prevW + 'px' }, { minWidth: nextW + 'px' }], opts);
         animated = true;
         const done = () => {
           if (b.__metaAnim !== anim) return;
@@ -7524,6 +7536,10 @@ const cm = root.querySelector('.chat-main');
             rBtn.classList.add('react-fade');
             /* Без renderChat: перерисовка ленты сдвигала скролл и все
                сообщения дёргались. Убираем только пилюлю и её строку. */
+            const msgNow = rBtn.closest('.msg');
+            const bNow = msgNow && msgNow.querySelector('.msg__bubble');
+            const baseW = bNow && bNow.__reactBaseW;
+            if (bNow) delete bNow.__reactBaseW;
             setTimeout(()=>{
               const row = rBtn.closest('.msg__reactions');
               const msgEl = rBtn.closest('.msg');
@@ -7533,10 +7549,16 @@ const cm = root.querySelector('.chat-main');
               if (row && !row.querySelector('.react-pill')){
                 row.classList.add('is-gone');
                 if (msgEl) msgEl.classList.add('msg--noreact');
-                setTimeout(()=>{ row.remove(); if (msgEl) msgEl.classList.remove('msg--noreact'); relayoutReaction(mid, prevRect); }, 220);
+                setTimeout(()=>{
+                  const preNow = bubblePre(mid);
+                  const wasIn = row.isConnected;
+                  row.remove();
+                  if (msgEl) msgEl.classList.remove('msg--noreact');
+                  if (wasIn) relayoutReaction(mid, preNow);
+                }, 220);
               }
               restoreInlineTime(mid);
-              relayoutReaction(mid, prevRect);
+              relayoutReaction(mid, prevRect, baseW != null ? baseW : null);
             }, 190);
           } else {
             patchReactionPill(rBtn, ids, em);
@@ -7634,6 +7656,11 @@ const cm = root.querySelector('.chat-main');
         if (!m) return;
         const toggleReaction = (em)=>{
           const prevRect = bubblePre(m.id);
+          {
+            const mNow = box.querySelector('.msg[data-msg="' + m.id + '"]');
+            const bNow = mNow && mNow.querySelector('.msg__bubble');
+            if (bNow && !mNow.querySelector('.react-pill') && prevRect) bNow.__reactBaseW = prevRect.width;
+          }
           m.reactions = m.reactions || {};
           m.reactions[em] = m.reactions[em] || [];
           const idx = m.reactions[em].indexOf(u.id);
@@ -7645,6 +7672,10 @@ const cm = root.querySelector('.chat-main');
           const ids = m.reactions[em] || [];
           if (!ids.length){
             if (pill){
+              const msgNow = pill.closest('.msg');
+              const bNow = msgNow && msgNow.querySelector('.msg__bubble');
+              const baseW = bNow && bNow.__reactBaseW;
+              if (bNow) delete bNow.__reactBaseW;
               pill.classList.add('react-fade');
               setTimeout(()=>{
                 const row = pill.closest('.msg__reactions');
@@ -7653,12 +7684,18 @@ const cm = root.querySelector('.chat-main');
                 if (row && !row.querySelector('.react-pill')){
                   row.classList.add('is-gone');
                   if (msgEl) msgEl.classList.add('msg--noreact');
-                  setTimeout(()=>{ row.remove(); if (msgEl) msgEl.classList.remove('msg--noreact'); relayoutReaction(m.id, prevRect); }, 220);
+                  setTimeout(()=>{
+                    const preNow = bubblePre(m.id);
+                    const wasIn = row.isConnected;
+                    row.remove();
+                    if (msgEl) msgEl.classList.remove('msg--noreact');
+                    if (wasIn) relayoutReaction(m.id, preNow);
+                  }, 220);
                 }
                 restoreInlineTime(m.id);
-                relayoutReaction(m.id, prevRect);
+                relayoutReaction(m.id, prevRect, baseW != null ? baseW : null);
               }, 190);
-            } else relayoutReaction(m.id, prevRect);
+            } else relayoutReaction(m.id, prevRect, null);
             return;
           }
           if (pill){
@@ -7861,13 +7898,14 @@ const cm = root.querySelector('.chat-main');
       const r = el.getBoundingClientRect();
       return { width: r.width, height: r.height };
     };
-    const relayoutReaction = (mid, pre) => {
+    const relayoutReaction = (mid, pre, shrinkTo) => {
       const msgEl = box && box.querySelector('.msg[data-msg="' + mid + '"]');
       const bubble = msgEl && msgEl.querySelector('.msg__bubble');
       if (!bubble) return;
       const r = pre || bubble.getBoundingClientRect();
       const map = new Map([[bubble, { width: r.width, height: r.height }]]);
-      layoutMessageMeta(box, true, map);
+      const shrinkMap = shrinkTo !== undefined ? new Map([[bubble, shrinkTo]]) : null;
+      layoutMessageMeta(box, true, map, shrinkMap);
     };
     const rerenderKeepScroll = ()=>{
       const sc = box ? box.scrollTop : 0;
@@ -7883,6 +7921,11 @@ const cm = root.querySelector('.chat-main');
       const mm = S.messages.find(x=>x.id===el2.dataset.msg);
       if (!mm) return;
       const prevRect = bubblePre(mm.id);
+      {
+        const mNow = box.querySelector('.msg[data-msg="' + mm.id + '"]');
+        const bNow = mNow && mNow.querySelector('.msg__bubble');
+        if (bNow && !mNow.querySelector('.react-pill') && prevRect) bNow.__reactBaseW = prevRect.width;
+      }
       mm.reactions = mm.reactions || {};
       const arr = mm.reactions['👍'] = mm.reactions['👍'] || [];
       const i = arr.indexOf(u.id);
@@ -7897,6 +7940,9 @@ const cm = root.querySelector('.chat-main');
         pill.classList.toggle('on', arr.includes(u.id));
         relayoutReaction(mm.id, prevRect);
       } else if (!arr.length && pill){
+        const bubbleBase = el2.querySelector('.msg__bubble');
+        const baseW = bubbleBase && bubbleBase.__reactBaseW;
+        if (bubbleBase) delete bubbleBase.__reactBaseW;
         pill.classList.add('react-fade');
         el2.classList.add('msg--reacting');
         setTimeout(()=>{
@@ -7905,10 +7951,16 @@ const cm = root.querySelector('.chat-main');
           if (row && !row.querySelector('.react-pill')){
             row.classList.add('is-gone');
             el2.classList.add('msg--noreact');
-            setTimeout(()=>{ row.remove(); el2.classList.remove('msg--noreact'); relayoutReaction(mm.id, prevRect); }, 220);
+            setTimeout(()=>{
+              const preNow = bubblePre(mm.id);
+              const wasIn = row.isConnected;
+              row.remove();
+              el2.classList.remove('msg--noreact');
+              if (wasIn) relayoutReaction(mm.id, preNow);
+            }, 220);
           }
           restoreInlineTime(mm.id);
-          relayoutReaction(mm.id, prevRect);
+          relayoutReaction(mm.id, prevRect, baseW != null ? baseW : null);
         }, 190);
       } else if (arr.length){
         /* Первая реакция: достраиваем строку реакций на месте, без перерисовки
@@ -8702,31 +8754,30 @@ const cm = root.querySelector('.chat-main');
       });
     };
     bindChatItems();
+    let pendingChat = null;
     try {
-      const pend = window.__pendingChatOpen;
-      mobilePane(!(pend && pend.id));
-    } catch(e){}
-    renderChat();
-    /* Открытие чата из глобального поиска: __pendingChatOpen ставится
-       функцией openChatAt перед переходом на раздел. */
-    if (window.__pendingChatOpen){
-      const pc = window.__pendingChatOpen;
-      window.__pendingChatOpen = null;
-      if (pc.id && S.chats.some(x=>x.id===pc.id)){
-        curChat = pc.id;
+      pendingChat = window.__pendingChatOpen;
+      if (pendingChat && pendingChat.id && S.chats.some(x=>x.id===pendingChat.id)){
+        curChat = pendingChat.id;
         chatSel.set.clear(); chatSel.mode = false;
-        renderList();
-        renderChat();
-        if (pc.msgId){
-          let tries = 0;
-          const flash = ()=>{
-            const box = root.querySelector('#chat-msgs');
-            const el = box && box.querySelector('.msg[data-msg="'+pc.msgId+'"]');
-            if (el){ el.scrollIntoView({ block:'center' }); el.classList.add('msg--flash'); setTimeout(()=>el.classList.remove('msg--flash'), 2600); }
-            else if (tries++ < 5) setTimeout(flash, 120);
-          };
-          setTimeout(flash, 150);
-        }
+      }
+      window.__pendingChatOpen = null;
+      mobilePane(!(pendingChat && pendingChat.id));
+    } catch(e){}
+    /* Один рендер: раньше при открытии чата из поиска/ссылки лента
+       перерисовывалась дважды подряд — список чатов и шапка мерцали. */
+    renderChat();
+    if (pendingChat && pendingChat.id && S.chats.some(x=>x.id===pendingChat.id)){
+      renderList();
+      if (pendingChat.msgId){
+        let tries = 0;
+        const flash = ()=>{
+          const box = root.querySelector('#chat-msgs');
+          const el = box && box.querySelector('.msg[data-msg="'+pendingChat.msgId+'"]');
+          if (el){ el.scrollIntoView({ block:'center' }); el.classList.add('msg--flash'); setTimeout(()=>el.classList.remove('msg--flash'), 2600); }
+          else if (tries++ < 5) setTimeout(flash, 120);
+        };
+        setTimeout(flash, 150);
       }
     }
     /* В полноэкранном режиме убираем наложение: заголовок «Чаты» и кнопку рассылки */
@@ -10260,6 +10311,7 @@ const cm = root.querySelector('.chat-main');
       const pendingHtml = pending ? `<div class="card card-pad" style="border-color:var(--accent);margin-bottom:12px">
         <b class="small">Изменения на согласовании</b>
         <p class="small faint" style="margin-top:4px">${esc((userById(pending.author)||{}).full_name || 'Сотрудник')} · ${fmtDT(pending.at)}</p>
+        ${pending.comment ? `<div class="small" style="margin-top:6px"><b>Комментарий:</b> ${esc(pending.comment)}</div>` : ''}
         ${Array.isArray(pending.changes) && pending.changes.length ? `<div class="small" style="margin-top:6px"><b>Что меняется:</b><ul style="margin:4px 0 0 18px;padding:0">${pending.changes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         ${u.role==='admin' ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn btn--primary btn--sm" data-calc-approve>Принять</button><button class="btn btn--ghost btn--sm" data-calc-reject>Отклонить</button></div>` : `<p class="small" style="margin-top:6px">Ждёт подтверждения администратора.</p>`}
       </div>` : '';
@@ -10688,6 +10740,23 @@ const cm = root.querySelector('.chat-main');
       S.docRequests = S.docRequests || [];
       return S.docRequests;
     }
+    function askApprovalComment(title, hint){
+      return new Promise(resolve => {
+        let done = false;
+        const finish = v => { if (!done){ done = true; resolve(v); } };
+        openWinModal({ narrow:true, title:title || 'Комментарий к изменениям',
+          body:`<div class="field"><label>Комментарий (необязательно)</label>
+            <textarea class="input" id="ac-note" rows="3" placeholder="Поясните администратору, что и зачем меняете"></textarea>
+            <p class="small faint" style="margin-top:6px">${esc(hint || 'Комментарий увидит администратор при согласовании.')}</p></div>`,
+          footer:`<button class="btn btn--ghost" data-x>Отмена</button><button class="btn btn--primary" data-ok>Отправить на согласование</button>`,
+          onMount:(m, close)=>{
+            m.querySelector('[data-x]').onclick = () => { finish(null); close(); };
+            m.querySelector('[data-ok]').onclick = () => { finish(m.querySelector('#ac-note').value.trim()); close(); };
+          },
+          onClose:()=>finish(null)
+        });
+      });
+    }
     function notifyAdmins(title, text){
       S.notifs.unshift({ id:uid(), icon:'i-file', title, text, t:Date.now(), read:{} });
     }
@@ -10759,6 +10828,7 @@ const cm = root.querySelector('.chat-main');
               ${pending.map(r => `<div class="doc-req">
                 <div class="doc-req__head"><b>${esc(r.docTitle)}</b>
                   <span class="small faint">${esc(r.authorName)} · ${fmtDT(r.created_at)}</span></div>
+                ${r.comment ? `<div class="small" style="margin:4px 0 8px"><b>Комментарий:</b> ${esc(r.comment)}</div>` : ''}
                 ${r.kind === 'create' ? '<div class="small muted" style="margin-bottom:6px">Предлагается новый документ</div>' : r.kind === 'delete' ? '<div class="small muted" style="margin-bottom:6px">Предлагается УДАЛИТЬ документ</div>' : ''}
                 ${r.title !== r.prevTitle ? `<div class="small" style="margin-bottom:6px">Название: <span class="diff-del">${esc(r.prevTitle)}</span> → <span class="diff-add">${esc(r.title)}</span></div>` : ''}
                 ${r.kind === 'delete' ? `<div class="doc-diff"><div class="diff-row diff-del">− ${esc(r.docTitle)}</div></div>` : r.kind === 'create' ? `<div class="doc-diff"><div class="diff-row diff-add">+ ${esc(r.title)}</div><div class="diff-row diff-add">+ ${esc(r.body||'')}</div></div>` : `<div class="doc-diff">${docDiffHtml(r.prevBody, r.body)}</div>`}
@@ -11200,8 +11270,14 @@ const cm = root.querySelector('.chat-main');
         inp.addEventListener('change', applyAll);
         inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); applyAll(); } });
       });
-      const save = ()=>{
+      const save = async ()=>{
         const isAdmin = user().role === 'admin';
+        let calcComment = '';
+        if (!isAdmin){
+          const c = await askApprovalComment('Изменения калькулятора', 'Поясните администратору, что изменилось в услугах, языках или долях.');
+          if (c === null) return;
+          calcComment = c;
+        }
         const beforeServices = isAdmin ? null : JSON.parse(JSON.stringify(S.calcServices || {}));
         const beforeSettings = isAdmin ? null : JSON.parse(JSON.stringify(S.calcSettings || {}));
         const beforeFinance = isAdmin ? null : JSON.parse(JSON.stringify(S.settings.finance || {}));
@@ -11279,7 +11355,7 @@ const cm = root.querySelector('.chat-main');
           S.calcServices = beforeServices;
           S.calcSettings = beforeSettings;
           S.settings.finance = beforeFinance;
-          S.settings.calcPending = { author: user().id, at: Date.now(), services: proposedServices, settings: proposedSettings, finance: proposedFinance, changes };
+          S.settings.calcPending = { author: user().id, at: Date.now(), services: proposedServices, settings: proposedSettings, finance: proposedFinance, changes, comment: calcComment };
           saveState();
           toast('Отправлено администратору на согласование','ok');
           renderSec();
@@ -12396,7 +12472,7 @@ const cm = root.querySelector('.chat-main');
                 });
                 fInp.value = '';
               });
-              m2.querySelector('[data-x]').onclick=c2; m2.querySelector('[data-save]').onclick=()=>{
+              m2.querySelector('[data-x]').onclick=c2; m2.querySelector('[data-save]').onclick=async ()=>{
               const newTitle = m2.querySelector('#dc-title').value.trim() || doc.title;
               const newBody = m2.querySelector('#dc-body').value;
               const pay = { title:newTitle, body:newBody, media: media.length ? media : undefined };
@@ -12408,15 +12484,17 @@ const cm = root.querySelector('.chat-main');
                 saveState(); c2(); renderSec(); toast('Документ сохранён','ok');
                 return;
               }
-              /* Не-админ: правка уходит на согласование, документ не меняется */
+              /* Не-админ: спрашиваем необязательный комментарий в отдельном окне */
+              const comment = await askApprovalComment('Правка документа «'+doc.title+'»');
+              if (comment === null) return;
               docRequests().unshift({
                 id:uid(), kind:'edit', docIndex:i, docTitle:doc.title,
                 title:newTitle, body:newBody, prevTitle:doc.title, prevBody:doc.body,
-                authorId:user().id, authorName:user().full_name,
+                authorId:user().id, authorName:user().full_name, comment,
                 created_at:Date.now(), status:'pending'
               });
               notifyAdmins(`Заявка на правку документа «${doc.title}»`,
-                `${user().full_name} предлагает изменения — требуется согласование администратора`);
+                `${user().full_name} предлагает изменения${comment ? ' — «'+comment.slice(0,120)+'»' : ''} — требуется согласование администратора`);
               logAudit(`Заявка на правку документа: ${doc.title}`, 'Документы');
               saveState(); c2(); renderSec();
               toast('Правка отправлена администратору на согласование','ok');
@@ -12438,14 +12516,16 @@ const cm = root.querySelector('.chat-main');
             return;
           }
           /* Менеджер: заявка на удаление — решает администратор */
+          const delComment = await askApprovalComment('Удаление документа «'+doc.title+'»');
+          if (delComment === null) return;
           docRequests().unshift({
             id:uid(), kind:'delete', docIndex:i, docTitle:doc.title,
             title:doc.title, body:'', prevTitle:doc.title, prevBody:doc.body,
-            authorId:user().id, authorName:user().full_name,
+            authorId:user().id, authorName:user().full_name, comment:delComment,
             created_at:Date.now(), status:'pending'
           });
           notifyAdmins(`Заявка на удаление документа «${doc.title}»`,
-            `${user().full_name} предлагает удалить документ — требуется согласование администратора`);
+            `${user().full_name} предлагает удалить документ${delComment ? ' — «'+delComment.slice(0,120)+'»' : ''} — требуется согласование администратора`);
           logAudit(`Заявка на удаление документа: ${doc.title}`, 'Документы');
           saveState(); renderSec();
           toast('Заявка на удаление отправлена администратору','ok');
@@ -12515,7 +12595,7 @@ const cm = root.querySelector('.chat-main');
                 });
                 fInp.value = '';
               });
-              m2.querySelector('[data-x]').onclick=c2; m2.querySelector('[data-save]').onclick=()=>{
+              m2.querySelector('[data-x]').onclick=c2; m2.querySelector('[data-save]').onclick=async ()=>{
               const t = m2.querySelector('#dc-title').value.trim();
               const body = m2.querySelector('#dc-body').value;
               const roles = [...m2.querySelectorAll('.dc-role')].filter(x=>x.checked).map(x=>x.value);
@@ -12526,14 +12606,16 @@ const cm = root.querySelector('.chat-main');
                 saveState(); c2(); renderSec(); toast('Документ добавлен','ok');
                 return;
               }
+              const comment = await askApprovalComment('Новый документ «'+t+'»');
+              if (comment === null) return;
               docRequests().unshift({
                 id:uid(), kind:'create', docTitle:t,
                 title:t, body, roles: roles.length ? roles : undefined, prevTitle:'', prevBody:'',
-                authorId:user().id, authorName:user().full_name,
+                authorId:user().id, authorName:user().full_name, comment,
                 created_at:Date.now(), status:'pending'
               });
               notifyAdmins(`Заявка на новый документ «${t}»`,
-                `${user().full_name} предлагает добавить документ — требуется согласование администратора`);
+                `${user().full_name} предлагает добавить документ${comment ? ' — «'+comment.slice(0,120)+'»' : ''} — требуется согласование администратора`);
               logAudit(`Заявка на новый документ: ${t}`, 'Документы');
               saveState(); c2(); renderSec();
               toast('Документ отправлен администратору на согласование','ok');

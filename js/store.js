@@ -500,8 +500,12 @@ function seedState(){
   const demoFiles = orders.find(o => o.id === 'o1');
   if (demoFiles){
     demoFiles.volume = 89; demoFiles.volume_unit = 'min';
+    demoFiles.files = [
+      { name:'episode17_raw.m4a', size:92000000, type:'audio/x-m4a', duration:2670, volumes:{ 'u-ex1':44.5, 'u-ex4':0 } },
+      { name:'episode17_part2.m4a', size:92000000, type:'audio/x-m4a', duration:2670, volumes:{ 'u-ex1':0, 'u-ex4':44.5 } }
+    ];
     demoFiles.history = demoFiles.history || [];
-    demoFiles.history.push({ t: days(5), txt: 'Объём разделён на 2 части по 44,5 мин — Марии и Ивану' });
+    demoFiles.history.push({ t: days(5), txt: 'Объём разделён по файлам: episode17_raw.m4a — Мария, 44,5 мин; episode17_part2.m4a — Иван, 44,5 мин' });
   }
 
   /* Финансовые доли выполненных заказов. Хранятся в самом заказе (splitAccrual):

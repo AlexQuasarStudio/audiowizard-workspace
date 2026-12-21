@@ -3009,12 +3009,14 @@ const CRM = (() => {
 
     const filesBlock = (o.files||[]).length ? o.files.map((f,i)=>{
       const locked = o.forbid_download;
+      const vols = Object.entries(f.volumes||{}).filter(([uid,v]) => +v > 0 && (staff || uid === u.id));
+      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Объём: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' мин'; }).join(' · ')}</div>` : '';
       return `<div class="file-row">${icon(f.duration?'mic':'file')}
         <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
         ${f.duration?`<span class="audio-dur">${fmtDur(f.duration)}</span>`:''}
         ${o.nda?'<span class="badge c-violet" style="flex:none">NDA</span>':''}
         ${locked?`<span class="badge c-red" style="flex:none" title="Заказчик запретил скачивание">скачивание запрещено</span>`
-          :`<button class="btn btn--ghost btn--sm" data-dl="${i}" style="margin-left:auto;flex:none">Скачать</button>`}</div>`;
+          :`<button class="btn btn--ghost btn--sm" data-dl="${i}" style="margin-left:auto;flex:none">Скачать</button>`}</div>${volTxt}`;
     }).join('') : `<div class="empty">${icon('clip')}<span>Файлов нет</span></div>`;
 
     /* Гонорар менеджера: процент от суммы, потолок задаёт админ */

@@ -463,7 +463,7 @@
     if (live) root.classList.add('is-cursor');
     toolbar = wireAnnotTools(root, {
       getTool:()=>shot.tool,
-      setTool:t=>{ shot.tool=t; root.classList.toggle('is-cursor', t==='cursor'); if (t!=='select'){ hoverTarget=null; hoverCur=null; hoverAlpha=0; shot.hoverBox=null; } if (t!=='hand') setHandHover(null); syncCursor(); draw(); },
+      setTool:t=>{ shot.tool=t; root.classList.toggle('is-cursor', t==='cursor'); if (t!=='select'){ hoverTarget=null; hoverCur=null; hoverAlpha=0; shot.hoverBox=null; } if (t!=='hand'){ setHandHover(null); shot.sel=null; } syncCursor(); draw(); },
       getColor:()=>shot.color,
       setColor:c=>{ shot.color=c; },
       getFontSize:()=>shot.fontSize || TEXT_PT,
@@ -500,7 +500,8 @@
         }
         return { x:sh.x||0, y:sh.y||0, w:Math.max(12, w), h:Math.max(12, h * 1.2) };
       }
-      return { x:sh.x||0, y:sh.y||0, w:sh.w||0, h:sh.h||0 };
+      const x = sh.x || 0, y = sh.y || 0, w = sh.w || 0, h = sh.h || 0;
+      return { x:Math.min(x, x + w), y:Math.min(y, y + h), w:Math.abs(w), h:Math.abs(h) };
     };
     const drawShape = (x, sh) => {
       if (!sh) return;
@@ -653,7 +654,26 @@
       const dx = p.x - cx, dy = p.y - cy;
       return { x: cx + dx*Math.cos(a) - dy*Math.sin(a), y: cy + dx*Math.sin(a) + dy*Math.cos(a) };
     };
-    const hit = p => [...shot.shapes].reverse().find(sh=>{const q=unrot(p,sh),b=bbox(sh);return q.x>=b.x-6&&q.x<=b.x+b.w+6&&q.y>=b.y-6&&q.y<=b.y+b.h+6;});
+    const distSeg = (q, a, b) => {
+      const vx = b.x - a.x, vy = b.y - a.y, wx = q.x - a.x, wy = q.y - a.y;
+      const len2 = vx * vx + vy * vy;
+      const t = len2 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
+      return Math.hypot(q.x - (a.x + vx * t), q.y - (a.y + vy * t));
+    };
+    const hit = p => [...shot.shapes].reverse().find(sh => {
+      const q = unrot(p, sh);
+      if (sh.tool === 'arrow'){
+        return distSeg(q, { x:sh.x, y:sh.y }, { x:sh.x + (sh.w || 0), y:sh.y + (sh.h || 0) }) <= 9;
+      }
+      if (sh.tool === 'pen' && sh.points && sh.points.length > 1){
+        for (let i = 1; i < sh.points.length; i++){
+          if (distSeg(q, sh.points[i - 1], sh.points[i]) <= 8) return true;
+        }
+        return false;
+      }
+      const b = bbox(sh);
+      return q.x >= b.x - 6 && q.x <= b.x + b.w + 6 && q.y >= b.y - 6 && q.y <= b.y + b.h + 6;
+    });
     /* Ручки повёрнутой фигуры стоят на повёрнутой рамке, а не на прямой. */
     const handlePt = (hx, hy, sh) => {
       const b = bbox(sh), cx = b.x + b.w/2, cy = b.y + b.h/2, a = sh.rot || 0;
@@ -683,10 +703,22 @@
     canvas.addEventListener('pointerdown', e => {
       const raw = pt(e); const p = (mode || drag) ? raw : snap(raw);
       if (shot.tool === 'hand'){
+        const h = handleAt(p);
+        if (h && shot.sel){
+          mode = h; last = p;
+          shot._orig = { x:shot.sel.x||0, y:shot.sel.y||0, w:shot.sel.w||0, h:shot.sel.h||0, rot:shot.sel.rot||0, points: shot.sel.points ? shot.sel.points.map(q=>({x:q.x,y:q.y})) : null };
+          keepSelAlive();
+          canvas.setPointerCapture(e.pointerId);
+          syncCursor(); draw(); return;
+        }
         const s = hit(p);
-        if (s){ shot.sel = null; mode='grab'; grabbing=true; last=p; shot._grab = { sh:s }; canvas.setPointerCapture(e.pointerId); syncCursor(); draw(); return; }
+        if (s){
+          if (shot.sel !== s){ shot.sel = s; keepSelAlive(); }
+          mode='grab'; grabbing=true; last=p; shot._grab = { sh:s }; canvas.setPointerCapture(e.pointerId); syncCursor(); draw(); return;
+        }
+        shot.sel = null;
         if (viewZoom > 1){ mode='pan'; panning = true; grabbing=true; syncCursor(); lastC={x:e.clientX,y:e.clientY}; canvas.setPointerCapture(e.pointerId); return; }
-        return;
+        draw(); return;
       }
       if (shot.tool === 'text'){
         const hitText = [...shot.shapes].reverse().find(sh => {
@@ -730,7 +762,7 @@
       }
       if (mode && shot.sel){ const s=shot.sel,o=shot._orig; if(mode==='move'){ s.x=o.x+(p.x-last.x); s.y=o.y+(p.y-last.y); if(s.points) s.points=s.points.map(q=>({x:q.x+(p.x-last.x),y:q.y+(p.y-last.y)})); }
         else if(mode==='rot'){ const b=bbox(s); s.rot=Math.atan2(p.y-(b.y+b.h/2),p.x-(b.x+b.w/2))+Math.PI/2; }
-        else { const b=bbox(o); if(mode==='se'){s.w=p.x-b.x;s.h=p.y-b.y;} if(mode==='nw'){s.x=p.x;s.y=p.y;s.w=b.x+b.w-p.x;s.h=b.y+b.h-p.y;} if(mode==='ne'){s.y=p.y;s.w=p.x-b.x;s.h=b.y+b.h-p.y;} if(mode==='sw'){s.x=p.x;s.w=b.x+b.w-p.x;s.h=p.y-b.y;} }
+        else { const b=bbox(o); const q=unrot(p, s); if(mode==='se'){s.w=q.x-b.x;s.h=q.y-b.y;} if(mode==='nw'){s.x=q.x;s.y=q.y;s.w=b.x+b.w-q.x;s.h=b.y+b.h-q.y;} if(mode==='ne'){s.y=q.y;s.w=q.x-b.x;s.h=b.y+b.h-q.y;} if(mode==='sw'){s.x=q.x;s.w=b.x+b.w-q.x;s.h=q.y-b.y;} }
         draw(); return;
       }
       if (!drag) return; const sh=shot.shapes[shot.shapes.length-1]; if(!sh)return;
@@ -1075,7 +1107,8 @@
           }
           return { x:sh.x||0, y:sh.y||0, w:Math.max(24, w), h:Math.max(18, fs * 1.25) };
         }
-        return { x:sh.x||0, y:sh.y||0, w:sh.w||0, h:sh.h||0 };
+        const x = sh.x || 0, y = sh.y || 0, w = sh.w || 0, h = sh.h || 0;
+        return { x:Math.min(x, x + w), y:Math.min(y, y + h), w:Math.abs(w), h:Math.abs(h) };
       };
       const redraw=()=>{
         actx.clearRect(0,0,anno.width,anno.height);
