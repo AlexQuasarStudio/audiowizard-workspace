@@ -524,6 +524,18 @@ function seedState(){
     demoWaiting.history.push({ t: days(1), txt: 'Файлы розданы: dogovor_1_de.pdf — 12 стр. Ирине, dogovor_2_de.pdf — 12 стр. Ивану' });
   }
 
+  const demoPool = orders.find(o => o.id === 'o4');
+  if (demoPool){
+    demoPool.volume = 24; demoPool.volume_unit = 'page';
+    demoPool.files = [
+      { name:'landing_hero.docx', size:820000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
+      { name:'landing_services.docx', size:910000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
+      { name:'landing_faq.docx', size:760000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 }
+    ];
+    demoPool.history = demoPool.history || [];
+    demoPool.history.push({ t: days(0), txt: 'Файлы выставлены на раздачу в пул: 3 файла по 8 стр.' });
+  }
+
   /* Финансовые доли выполненных заказов. Хранятся в самом заказе (splitAccrual):
      админу — маржа 25%, менеджеру заказа — 5%, исполнителям — их суммы.
      Долг виден там, где доля ещё не оплачена — без отдельных сущностей. */
@@ -979,6 +991,17 @@ function migrateDemoMarks(){
   /* Демо раздачи: заказ AW-1045 без исполнителей показывается в «Пуле». */
   const poolDemo = (S.orders || []).find(o => o.id === 'o4');
   if (poolDemo && !(poolDemo.executors || []).length) poolDemo.pool = true;
+  if (poolDemo && !(poolDemo.files || []).length){
+    poolDemo.volume = poolDemo.volume || 24;
+    poolDemo.volume_unit = poolDemo.volume_unit || 'page';
+    poolDemo.files = [
+      { name:'landing_hero.docx', size:820000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
+      { name:'landing_services.docx', size:910000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
+      { name:'landing_faq.docx', size:760000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 }
+    ];
+    poolDemo.history = poolDemo.history || [];
+    if (!poolDemo.history.some(h => String(h.txt || '').includes('выставлены на раздачу'))) poolDemo.history.push({ t: Date.now(), txt: 'Файлы выставлены на раздачу в пул: 3 файла по 8 стр.' });
+  }
   /* Гарантия: баланс платформы есть для всех пользователей (и старых сохранений) */
   if (S.settings && S.settings.balance == null) S.settings.balance = 100000;
   /* Реферальная программа: настройки по умолчанию и журналы */
@@ -1302,7 +1325,10 @@ const isManagerLike = r => ['admin','top_manager','manager'].includes(r);
 const ordersFor = user => {
   if (!user) return [];
   if (isStaff(user.role)) return noDemo(S.orders);
-  if (user.role==='executor') return noDemo(S.orders.filter(o => (o.executors||[]).some(e=>e.uid===user.id) || ((o.status==='waiting' || o.pool) && !(o.executors||[]).length)));
+  if (user.role==='executor'){
+    const hasOpenFile = o => (o.files || []).some(f => !Object.entries(f.volumes || {}).some(([uid,v]) => +v > 0) && (Number(f.volume) > 0 || Number(f.duration) > 0));
+    return noDemo(S.orders.filter(o => (o.executors||[]).some(e=>e.uid===user.id) || ((o.status==='waiting' || o.pool) && (!(o.executors||[]).length || hasOpenFile(o)))));
+  }
   if (user.role==='client') return noDemo(S.orders.filter(o => o.client_ids && o.client_ids.length ? o.client_ids.includes(user.id) : o.client_id===user.id));
   return [];
 };

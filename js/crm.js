@@ -839,6 +839,7 @@ const CRM = (() => {
         <td class="o-head" data-l="">
           <span class="order-id" data-copy="#${o.order_id}" title="Скопировать номер #${o.order_id}">${o.order_id}</span>
           ${o.pool && !(o.executors||[]).length ? '<span class="badge c-yellow" title="Заказ без исполнителей">пул</span>' : ''}
+          ${orderHasFileDist(o) ? '<span class="badge c-blue" title="Заказ с раздачей по файлам">раздача файлов</span>' : ''}
           ${rushMark(o)}
           <span class="cell-main o-ell" title="${esc(clList.map(x=>x.full_name).join(', '))}">${esc(clList.map(x=>x.full_name).join(', ')||'—')}</span>
           <span class="o-head-total">${staff?fmtMoney(o.total):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</span>
@@ -1002,6 +1003,7 @@ const CRM = (() => {
         <div class="o-card__top">
           ${staff||u.role==='client'?`<input type="checkbox" class="row-sel" value="${o.id}" ${sel.has(o.id)?'checked':''} aria-label="Выбрать ${o.order_id}">`:''}
           <span class="order-id" data-copy="#${o.order_id}" title="Скопировать номер #${o.order_id}">${o.order_id}</span>
+          ${orderHasFileDist(o) ? '<span class="badge c-blue" title="Заказ с раздачей по файлам">раздача файлов</span>' : ''}
           ${rushMark(o)}
           <span class="spacer"></span>
           <span data-inline="status">${statusChip(o.status)}</span>
@@ -1738,6 +1740,45 @@ const CRM = (() => {
     o.history = o.history || [];
     o.history.push({ t: Date.now(), txt: `Автозабор из пула: ${u.full_name}` });
     return true;
+  }
+
+  function fileVolumeOf(f){
+    return Number(f && f.volume) || (f && Number(f.duration) > 0 ? Math.round(Number(f.duration) / 60 * 10) / 10 : 0);
+  }
+  function fileClaimed(f){
+    return Object.entries((f && f.volumes) || {}).some(([uid, v]) => +v > 0);
+  }
+  function orderOpenFiles(o){
+    return (o.files || []).filter(f => !fileClaimed(f) && fileVolumeOf(f) > 0);
+  }
+  function orderHasFileDist(o){
+    return (o.files || []).length > 0 && (o.status === 'waiting' || o.pool) && (o.files || []).some(f => fileVolumeOf(f) > 0 || fileClaimed(f));
+  }
+  function takeOrderFile(o, idx){
+    const u = me(); if (!u || u.role !== 'executor') return;
+    const f = (o.files || [])[idx];
+    if (!f) return;
+    if (fileClaimed(f)){ toast('Этот файл уже взят другим исполнителем', 'info'); return; }
+    const vol = fileVolumeOf(f);
+    f.volumes = Object.assign({}, f.volumes, { [u.id]: vol });
+    o.executors = o.executors || [];
+    let ex = o.executors.find(e => e.uid === u.id);
+    if (!ex){ ex = { uid:u.id, amount:0, is_paid:false, taken_at:Date.now(), file_take:true }; o.executors.push(ex); }
+    const files = o.files || [];
+    const totalVol = files.reduce((a, x) => a + fileVolumeOf(x), 0) || files.length || 1;
+    const myVol = files.reduce((a, x) => a + (+((x.volumes || {})[u.id]) || 0), 0);
+    const base = Number(o.proposed_price) || Number(o.total) || 0;
+    if (base && (ex.file_take || !ex.amount)) ex.amount = Math.round(base * myVol / totalVol);
+    o.history = o.history || [];
+    o.history.push({ t:Date.now(), txt:`Взят файл ${f.name} — ${u.full_name}` });
+    if (!orderOpenFiles(o).length){
+      o.status = 'work';
+      o.pool = false;
+      o.history.push({ t:Date.now(), txt:'Все файлы разобраны — заказ переведён в работу' });
+    }
+    saveState();
+    toast(orderOpenFiles(o).length ? 'Файл взят — остальные файлы ещё можно разобрать' : 'Все файлы разобраны — заказ в работе', 'ok');
+    if (typeof render === 'function') render();
   }
 
   /* Исполнитель берёт заказ из «В ожидании»: попадает в состав и заказ
@@ -3033,14 +3074,24 @@ const CRM = (() => {
 
     const filesBlock = (o.files||[]).length ? o.files.map((f,i)=>{
       const locked = o.forbid_download;
-      const vols = Object.entries(f.volumes||{}).filter(([uid,v]) => +v > 0 && (staff || uid === u.id));
-      const volUnit = o.volume_unit === 'page' ? 'стр.' : o.volume_unit === 'char' ? 'зн.' : o.volume_unit === 'char_ns' ? 'зн. б/п' : 'мин';
-      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' '+volUnit; }).join(' · ')}</div>` : '';
+      const claimed = Object.entries(f.volumes||{}).filter(([uid,v]) => +v > 0);
+      const vols = claimed.filter(([uid,v]) => staff || uid === u.id);
+      const ownClaim = claimed.some(([uid]) => uid === u.id);
+      const otherClaim = claimed.length > 0 && !staff && !ownClaim;
+      const fVol = fileVolumeOf(f);
+      const openClaim = !claimed.length && fVol > 0;
+      const canTake = u.role === 'executor' && o.status === 'waiting' && openClaim;
+      const volUnit = o.volume_unit === 'page' ? 'стр.' : o.volume_unit === 'char' ? 'зн.' : o.volume_unit === 'char_ns' ? 'зн. б/п' : f.duration ? 'мин' : 'ед.';
+      const volTxt = claimed.length
+        ? (vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' '+volUnit; }).join(' · ')}</div>` : (otherClaim ? '<div class="small faint" style="padding:1px 0 6px 24px">Файл уже взят другим исполнителем</div>' : ''))
+        : (openClaim ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: файл свободен — ${Math.round(fVol*10)/10} ${volUnit}</div>` : '');
       return `<div class="file-row">${icon(f.duration?'mic':'file')}
         <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
         ${f.duration?`<span class="audio-dur">${fmtDur(f.duration)}</span>`:''}
         ${o.nda?'<span class="badge c-violet" style="flex:none">NDA</span>':''}
-        ${locked?`<span class="badge c-red" style="flex:none" title="Заказчик запретил скачивание">скачивание запрещено</span>`
+        ${canTake ? `<button class="btn btn--primary btn--sm" data-take-file="${i}" style="margin-left:auto;flex:none">${icon('check-c','ico-sm')} Взять файл</button>`
+          : otherClaim ? '<span class="badge c-gray" style="flex:none">уже взят</span>'
+          : locked?`<span class="badge c-red" style="flex:none" title="Заказчик запретил скачивание">скачивание запрещено</span>`
           :`<button class="btn btn--ghost btn--sm" data-dl="${i}" style="margin-left:auto;flex:none">Скачать</button>`}</div>${volTxt}`;
     }).join('') : `<div class="empty">${icon('clip')}<span>Файлов нет</span></div>`;
 
@@ -3073,7 +3124,7 @@ const CRM = (() => {
           ${o.proposed_price?'<span class="badge c-yellow">Предложено клиентом: '+fmtMoney(o.proposed_price)+'</span>':''}
         </div>
         <div class="row wrap" style="gap:8px;margin:0 0 14px">
-          ${(u.role==='executor' && (o.pool || o.status==='waiting') && !(o.executors||[]).some(e=>e.uid===u.id))?`<button class="btn btn--primary btn--sm" data-take-oid>${icon('check-c')} Взять в работу</button>`:''}
+          ${(u.role==='executor' && (o.pool || o.status==='waiting') && !(o.executors||[]).some(e=>e.uid===u.id) && !orderOpenFiles(o).length)?`<button class="btn btn--primary btn--sm" data-take-oid>${icon('check-c')} Взять в работу</button>`:''}
           <button class="btn btn--soft btn--sm" data-order-chat>${icon('chats')} Чат по заказу</button>
         </div>
         ${feeBlock}
@@ -3127,7 +3178,7 @@ const CRM = (() => {
         : (u.role==='executor' && o.status==='work' ? `<span class="spacer"></span><button class="btn btn--primary" data-submit>Сдать работу</button>` : ''),
       onMount: (mask, close)=>{
         mask.addEventListener('click', async e=>{
-          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-order-chat],[data-take-oid],[data-submit],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
+          const t = e.target.closest('[data-st],[data-pay],[data-dl],[data-pay-client],[data-ticket],[data-order-chat],[data-take-file],[data-take-oid],[data-submit],[data-edit],[data-del],[data-arch],[data-fee-edit],[data-review-add],[data-review-del],[data-ind-ok]');
           if (!t) return;
           if (t.dataset.st) { await setStatus(o, t.dataset.st); close(); refreshOrder(o); }
           if (t.hasAttribute('data-ind-ok')){
@@ -3204,6 +3255,7 @@ const CRM = (() => {
             showDownloadGuard(o, o.files[+t.dataset.dl]);
           }
           if ('ticket' in t.dataset){ close(); CRM.openTicket(o.order_id); }
+          if (t.dataset.takeFile !== undefined){ close(); takeOrderFile(o, +t.dataset.takeFile); setTimeout(()=>openOrderDetail(o.id), 160); return; }
           if (t.hasAttribute('data-take-oid')){ close(); takeOrder(o); return; }
           if (t.hasAttribute('data-submit')){ close(); submitOrder(o); return; }
           /* Переходим в чат после закрытия окна: иначе анимация закрытия
