@@ -10144,7 +10144,7 @@ const cm = root.querySelector('.chat-main');
     const docRolesLabel = d => (!d.roles || !d.roles.length)
       ? 'Все'
       : ALL_DOC_ROLES.filter(r => d.roles.includes(r.id)).map(r => r.label).join(', ');
-    const renderSec = ()=>{
+    const renderSec = (animate = true)=>{
       const el = root.querySelector('#set-body');
       if (section==='profile') el.innerHTML = profileHTML(u);
       if (section==='look') el.innerHTML = lookHTML(u);
@@ -10160,8 +10160,10 @@ const cm = root.querySelector('.chat-main');
       if (section==='tech') el.innerHTML = techHTML();
       if (section==='payouts') el.innerHTML = payoutsHTML();
       if (section==='orderids') el.innerHTML = orderIdsHTML();
-      /* Плавное появление секции — ДО биндинга, чтобы анимация всегда играла */
-      el.classList.remove('set-sec-in'); void el.offsetWidth; el.classList.add('set-sec-in');
+      /* Анимация только при переключении секции: на первом открытии настроек
+         не запускаем её одновременно с .view-in, иначе страница мигает дважды. */
+      el.classList.remove('set-sec-in');
+      if (animate){ void el.offsetWidth; el.classList.add('set-sec-in'); }
       if (section==='calc') bindCalc(el); else if (section==='product') bindProduct(el); else if (section==='tech') bindTech(el);
       else if (section==='payouts') bindPayouts(el);
       else if (section==='orderids') bindOrderIds(el);
@@ -10222,7 +10224,7 @@ const cm = root.querySelector('.chat-main');
         requestAnimationFrame(()=>{ try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){ window.scrollTo(0,0); } });
       }
     });
-    renderSec();
+    renderSec(false);
 
     function profileHTML(u2){
       return `<div class="card card-pad"><h3 style="margin-bottom:14px">Профиль</h3>
@@ -11158,8 +11160,9 @@ const cm = root.querySelector('.chat-main');
     }
 
     function bindCalc(el){
-      if (el.dataset.calcBound){ return; }
-      el.dataset.calcBound = '1';
+      /* Содержимое #set-body пересоздаётся при каждой перерисовке секции,
+         поэтому обработчики нужно навешивать заново (раньше calcBound
+         оставался на контейнере и кнопки согласования не работали). */
       const calcApprove = el.querySelector('[data-calc-approve]');
       if (calcApprove) calcApprove.onclick = ()=>{
         const p = S.settings.calcPending;
@@ -11374,6 +11377,10 @@ const cm = root.querySelector('.chat-main');
           S.settings.finance = beforeFinance;
           S.settings.calcPending = { author: user().id, at: Date.now(), services: proposedServices, settings: proposedSettings, finance: proposedFinance, changes, comment: calcComment };
           saveState();
+          try {
+            notifyAdmins('Заявка на изменение калькулятора',
+              `${user().full_name} предлагает изменения в услугах или настройках калькулятора${calcComment ? ' — «'+calcComment.slice(0,120)+'»' : ''} — требуется согласование администратора`);
+          } catch(e){}
           toast('Отправлено администратору на согласование','ok');
           renderSec();
           return;
