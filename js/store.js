@@ -365,7 +365,7 @@ function clientBufferPct(){
 /* ---------- Сид-данные ---------- */
 const DEMO_ORDER_SERVICES = {
   o1:'Стенограмма аудиозаписи', o2:'Стенограмма с несколькими участниками',
-  o3:'Перевод с иностранного', o4:'Копирайтинг', o5:'Стенограмма аудиозаписи',
+  o3:'Перевод с иностранного', o4:'Расшифровка аудиозаписи', o5:'Стенограмма аудиозаписи',
   o6:'Перевод с иностранного', o7:'Копирайтинг', o8:'Стенограмма аудиозаписи',
   o9:'Улучшение звука и очистка от шумов', o10:'Перевод с иностранного',
   o11:'Копирайтинг', o12:'Стенограмма аудиозаписи', o13:'Копирайтинг'
@@ -484,7 +484,7 @@ function seedState(){
     mk('o1','AW-1042','u-cl1','work',34800,{ nish:'n1', project:'p1', folder:'f1', deadline:daysFwd(2), start:days(4), cert:5600, comment:'Выпуск №17. Чистка записи + расшифровка.', execs:[{uid:'u-ex1',amount:14200,is_paid:false},{uid:'u-ex4',amount:8300,is_paid:false}], audio:5340, files:[{name:'episode17_raw.m4a',size:184000000,type:'audio/x-m4a',duration:5340}], date:days(6), history:[{t:days(6),txt:'Заказ создан (Игорь Волков)'},{t:days(4),txt:'Статус: В ожидании → В работе'}] }),
     mk('o2','AW-1043','u-cl5','work',61200,{ nish:'n1', manager:'u-top', deadline:daysFwd(4), comment:'Стенограммы секций A/B, синхронный перевод — позже.', execs:[{uid:'u-ex1',amount:22500,is_paid:false},{uid:'u-ex3',amount:15000,is_paid:false}], audio:14200, files:[{name:'fintalk_day1.mp3',size:210000000,type:'audio/mpeg',duration:14200}], date:days(5), project:'p2', nda:true, history:[{t:days(5),txt:'Заказ создан (Марина Соколова)'},{t:days(3),txt:'NDA подписан всеми участниками'}] }),
     mk('o3','AW-1044','u-cl2','waiting',12800,{ nish:'n3', deadline:daysFwd(6), comment:'Перевод договоров с немецкого, 24 стр.', execs:[{uid:'u-ex3',amount:7600,is_paid:false}], date:days(1), history:[{t:days(1),txt:'Заказ создан (Игорь Волков)'}] }),
-    mk('o4','AW-1045','u-cl4','waiting',9400,{ nish:'n2', proposed:8200, pool:true, comment:'Тексты для лендинга. Клиент предложил свою цену. Заказ в пуле — исполнители разбирают его сами.', execs:[], date:days(0), history:[{t:days(0),txt:'Заказ создан. Клиент предложил цену: 8 200 ₽'},{t:days(0),txt:'Заказ выставлен в общий пул для исполнителей'}] }),
+    mk('o4','AW-1045','u-cl4','waiting',9400,{ nish:'n1', proposed:8200, pool:true, audio:2400, comment:'Расшифровка подкаста: 3 файла · 40 мин. Разбирайте файлы по минутам — можно взять один или несколько.', execs:[], date:days(0), history:[{t:days(0),txt:'Заказ создан. Клиент предложил цену: 8 200 ₽'},{t:days(0),txt:'Заказ выставлен в общий пул для исполнителей'}] }),
     mk('o5','AW-1046','u-cl1','done',24100,{ nish:'n1', project:'p1', cert:3100, execs:[{uid:'u-ex1',amount:9800,is_paid:true}], audio:7420, files:[{name:'ep16_final.m4a',size:170000000,type:'audio/x-m4a',duration:7420}], date:days(9), deadline:days(4), history:[{t:days(9),txt:'Заказ создан'},{t:days(4),txt:'Статус: В работе → Выполнено. Начислен заработок исполнителям.'},{t:days(2),txt:'Получена полная оплата'}] }),
     mk('o6','AW-1047','u-cl3','done',47500,{ nish:'n3', manager:'u-top', nda:true, forbid:true, comment:'Перевод аудита. Запрет на скачивание файлов.', execs:[{uid:'u-ex3',amount:27000,is_paid:true}], date:days(15), deadline:days(6), history:[{t:days(15),txt:'Заказ создан (Марина Соколова)'},{t:days(6),txt:'Выполнено. NDA соблюдено.'}] }),
     mk('o7','AW-1048','u-cl4','revision',8600,{ nish:'n2', deadline:daysFwd(1), comment:'Правки по стилю от клиента.', execs:[{uid:'u-ex5',amount:4200,is_paid:false}], date:days(7), history:[{t:days(7),txt:'Заказ создан'},{t:days(1),txt:'Статус: Выполнено → В доработке. Начисления аннулированы.'}] }),
@@ -526,14 +526,15 @@ function seedState(){
 
   const demoPool = orders.find(o => o.id === 'o4');
   if (demoPool){
-    demoPool.volume = 24; demoPool.volume_unit = 'page';
+    demoPool.volume = 40; demoPool.volume_unit = 'min';
+    demoPool.audio = 2400;
     demoPool.files = [
-      { name:'landing_hero.docx', size:820000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
-      { name:'landing_services.docx', size:910000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
-      { name:'landing_faq.docx', size:760000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 }
+      { name:'podcast_intro.m4a', size:11000000, type:'audio/x-m4a', duration:720, volume:12 },
+      { name:'podcast_issue.m4a', size:17000000, type:'audio/x-m4a', duration:1080, volume:18 },
+      { name:'podcast_outro.m4a', size:9500000, type:'audio/x-m4a', duration:600, volume:10 }
     ];
     demoPool.history = demoPool.history || [];
-    demoPool.history.push({ t: days(0), txt: 'Файлы выставлены на раздачу в пул: 3 файла по 8 стр.' });
+    demoPool.history.push({ t: days(0), txt: 'Файлы выставлены на раздачу в пул: 3 файла · 40 мин' });
   }
 
   /* Финансовые доли выполненных заказов. Хранятся в самом заказе (splitAccrual):
@@ -990,17 +991,27 @@ function calcExtrasFor(nid){
 function migrateDemoMarks(){
   /* Демо раздачи: заказ AW-1045 без исполнителей показывается в «Пуле». */
   const poolDemo = (S.orders || []).find(o => o.id === 'o4');
-  if (poolDemo && !(poolDemo.executors || []).length) poolDemo.pool = true;
-  if (poolDemo && !(poolDemo.files || []).length){
-    poolDemo.volume = poolDemo.volume || 24;
-    poolDemo.volume_unit = poolDemo.volume_unit || 'page';
-    poolDemo.files = [
-      { name:'landing_hero.docx', size:820000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
-      { name:'landing_services.docx', size:910000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 },
-      { name:'landing_faq.docx', size:760000, type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', duration:0, volume:8 }
-    ];
-    poolDemo.history = poolDemo.history || [];
-    if (!poolDemo.history.some(h => String(h.txt || '').includes('выставлены на раздачу'))) poolDemo.history.push({ t: Date.now(), txt: 'Файлы выставлены на раздачу в пул: 3 файла по 8 стр.' });
+  if (poolDemo){
+    if (!(poolDemo.executors || []).length) poolDemo.pool = true;
+    const demoFiles = poolDemo.files || [];
+    const oldDemoFiles = !demoFiles.length || demoFiles.every(f => /^landing_/.test(String((f && f.name) || '')));
+    if (oldDemoFiles){
+      poolDemo.nish_id = 'n1';
+      poolDemo.service = 'Расшифровка аудиозаписи';
+      poolDemo.comment = 'Расшифровка подкаста: 3 файла · 40 мин. Разбирайте файлы по минутам — можно взять один или несколько.';
+      poolDemo.audio = 2400;
+      poolDemo.volume = 40;
+      poolDemo.volume_unit = 'min';
+      poolDemo.files = [
+        { name:'podcast_intro.m4a', size:11000000, type:'audio/x-m4a', duration:720, volume:12 },
+        { name:'podcast_issue.m4a', size:17000000, type:'audio/x-m4a', duration:1080, volume:18 },
+        { name:'podcast_outro.m4a', size:9500000, type:'audio/x-m4a', duration:600, volume:10 }
+      ];
+      poolDemo.executors = (poolDemo.executors || []).filter(e => !e.file_take);
+      if (!(poolDemo.executors || []).length){ poolDemo.status = 'waiting'; poolDemo.pool = true; }
+      poolDemo.history = (poolDemo.history || []).filter(h => !/выставлены на раздачу|Взят файл/.test(String((h && h.txt) || '')));
+      poolDemo.history.push({ t: Date.now(), txt: 'Файлы выставлены на раздачу в пул: 3 файла · 40 мин' });
+    }
   }
   /* Гарантия: баланс платформы есть для всех пользователей (и старых сохранений) */
   if (S.settings && S.settings.balance == null) S.settings.balance = 100000;

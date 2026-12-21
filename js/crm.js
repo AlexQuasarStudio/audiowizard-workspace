@@ -857,7 +857,7 @@ const CRM = (() => {
         <td data-l="Итого" class="pay-cell" data-inline="total">${staff?fmtMoney(o.total)+debtMark(o):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</td>
         <td data-l="Статус" data-inline="status">${statusChip(o.status)}</td>
         <td data-l="" class="o-act">${staff?`<button class="iconbtn row-menu" data-oid="${o.id}" title="Действия">${icon('more')}</button>`:''}</td>
-      </tr>`;
+      </tr>${(u.role === 'executor' && o.status === 'waiting' && (o.files || []).length) ? `<tr class="o-filedist-row" data-filedist-for="${o.id}"><td colspan="10">${fileDistHTML(o)}</td></tr>` : ''}`;
     }
     function render(useSkeleton){
       const flip0 = flipSnap(root);
@@ -1018,6 +1018,7 @@ const CRM = (() => {
         <div class="o-card__foot"><span class="o-card__sum"><b class="mono" data-inline="total">${staff?fmtMoney(o.total):(()=>{const mx=(o.executors||[]).find(e=>e.uid===u.id);return mx?fmtMoney(mx.amount):'—';})()}</b>${staff?debtMark(o):''}</span>
           <span class="o-card__audio">${orderTotalAudio(o)?icon('play','ico-sm')+' '+fmtDur(orderTotalAudio(o)):''}</span>
         </div>
+        ${(u.role === 'executor' && o.status === 'waiting' && (o.files || []).length) ? fileDistHTML(o) : ''}
       </div>`;
     }
 
@@ -1525,6 +1526,13 @@ const CRM = (() => {
         });
       });
       wrap.addEventListener('click', e => {
+        const takeFileBtn = e.target.closest('[data-take-file]');
+        if (takeFileBtn){
+          e.preventDefault(); e.stopPropagation();
+          const fo = S.orders.find(x => x.id === takeFileBtn.dataset.order);
+          if (fo) takeOrderFile(fo, +takeFileBtn.dataset.takeFile);
+          return;
+        }
         /* Сортировка по клику на заголовок (делегирование: thead создаётся
            после bindControls, прямой bind не находил элементы). */
         const sth = e.target.closest('th.sortable[data-sort]');
@@ -1626,6 +1634,8 @@ const CRM = (() => {
       /* Появление бейджа долга — анимацией, исчезновение — сначала плавно
          гасим старый бейдж, потом заменяем строку/карточку. */
       const replaceRow = (el) => {
+        const fd = el.nextElementSibling;
+        if (fd && fd.classList.contains('o-filedist-row') && fd.dataset.filedistFor === o.id) fd.remove();
         const old = el.querySelector('.o-debt');
         if (old && !debtNow){
           if (old.classList.contains('is-out')) return;
@@ -1754,6 +1764,25 @@ const CRM = (() => {
   function orderHasFileDist(o){
     return (o.files || []).length > 0 && (o.status === 'waiting' || o.pool) && (o.files || []).some(f => fileVolumeOf(f) > 0 || fileClaimed(f));
   }
+  function fileDistHTML(o){
+    const files = o.files || [];
+    const u = me();
+    const unit = o.volume_unit === 'page' ? 'стр.' : o.volume_unit === 'char' ? 'зн.' : o.volume_unit === 'char_ns' ? 'зн. б/п' : 'мин';
+    const total = files.reduce((a, f) => a + fileVolumeOf(f), 0);
+    return `<div class="o-filedist">
+      <div class="o-filedist__title">${icon('clip','ico-sm')} Раздача файлов <span class="faint">· ${Math.round(total * 10) / 10} ${unit}</span></div>
+      <div class="o-filedist__items">${files.map((f, i) => {
+        const claimed = fileClaimed(f);
+        const own = !!(u && (+(((f.volumes || {})[u.id]) || 0) > 0));
+        const vol = Math.round(fileVolumeOf(f) * 10) / 10;
+        return `<span class="o-filechip${claimed ? ' is-taken' : ''}">${icon(f.duration ? 'mic' : 'file', 'ico-sm')}
+          <span class="o-filechip__name" title="${esc(f.name)}">${esc(f.name)}</span>
+          <b class="o-filechip__vol">${vol} ${unit}</b>
+          ${claimed ? `<span class="badge c-green">${own ? 'взят вами' : 'взят'}</span>` : `<button class="btn btn--primary btn--sm" type="button" data-take-file="${i}" data-order="${o.id}">${icon('check-c','ico-sm')} Взять</button>`}
+        </span>`;
+      }).join('')}</div>
+    </div>`;
+  }
   function takeOrderFile(o, idx){
     const u = me(); if (!u || u.role !== 'executor') return;
     const f = (o.files || [])[idx];
@@ -1778,7 +1807,8 @@ const CRM = (() => {
     }
     saveState();
     toast(orderOpenFiles(o).length ? 'Файл взят — остальные файлы ещё можно разобрать' : 'Все файлы разобраны — заказ в работе', 'ok');
-    if (typeof render === 'function') render();
+    if (CRM._ordersRerender && document.querySelector('.o-wrap')) CRM._ordersRerender();
+    else if (window.APP && APP.render) APP.render();
   }
 
   /* Исполнитель берёт заказ из «В ожидании»: попадает в состав и заказ

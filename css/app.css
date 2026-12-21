@@ -2013,7 +2013,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{transition-duration:
   isolation:isolate;will-change:transform;
   /* Маска — на самом слое, а не на псевдоэлементе с многослойным градиентом:
      такая комбинация на части GPU рисовала тёмные «заплатки» в углах кадра. */
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1639");mask-image:url("../bg/pattern-ai.svg?v=1639");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1640");mask-image:url("../bg/pattern-ai.svg?v=1640");
   /* Единый холст вместо тайлинга: у SVG-паттерна рисунок не бесшовный,
      и на стыках тайлов был виден шов (заметнее всего у синего прожектора).
      Одним слоем шов исключён. */
@@ -2099,7 +2099,7 @@ html[data-theme^='dark'] .auth__doodles::before{background:
   background:radial-gradient(120% 85% at 2% 0%,var(--accent-2,var(--accent)) 0%,transparent 46%),
              radial-gradient(145% 125% at 100% 100%,var(--accent) 8%,transparent 62%),
              linear-gradient(125deg,var(--accent) 0%,var(--accent-2,var(--accent)) 55%,var(--accent) 100%);
-  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1639");mask-image:url("../bg/pattern-ai.svg?v=1639");
+  -webkit-mask-image:url("../bg/pattern-ai.svg?v=1640");mask-image:url("../bg/pattern-ai.svg?v=1640");
   -webkit-mask-size:440px 880px;mask-size:440px 880px;
   -webkit-mask-repeat:repeat;mask-repeat:repeat;
   -webkit-mask-position:top left;mask-position:top left;
@@ -3387,3 +3387,25 @@ body.zen .chats-layout .chat-msgs{padding-top:max(var(--chat-pad-top,73px), var(
 .mt-mock__row{display:flex;gap:5px;margin-bottom:8px}.mt-mock__row i{height:6px;flex:1;border-radius:99px;background:var(--border)}
 .mt-mock__cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mt-mock__cards b{height:36px;border-radius:8px;background:var(--panel);border:1px solid var(--border)}
 @media (max-width:860px){.view--mt .mt-demo{grid-template-columns:1fr;height:auto;max-height:none}.mt-side{border-right:0;border-bottom:1px solid var(--border);max-height:220px}.mt-feed{min-height:280px}}
+
+/* Раздача файлов в ожидании: видна сразу в строке/карточке заказа,
+   исполнитель берёт файл кнопкой без открытия окна. */
+.o-filedist{padding:9px 10px 10px;border-top:1px dashed var(--border);background:var(--panel-2)}
+.o-filedist-row>td{padding:0 10px 10px;border-bottom:1px solid var(--border);background:transparent}
+.o-filedist-row .o-filedist{border:1px solid var(--border);border-radius:10px}
+.o-filedist__title{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:7px}
+.o-filedist__title .ico{color:var(--accent);flex:none}
+.o-filedist__items{display:flex;flex-wrap:wrap;gap:6px}
+.o-filechip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 6px 4px 9px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font-size:12px;max-width:100%}
+.o-filechip.is-taken{opacity:.72}
+.o-filechip .ico{color:var(--accent);flex:none}
+.o-filechip__name{min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.o-filechip__vol{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.o-filechip .badge{flex:none}
+@media (max-width:960px){
+  .o-tbl tr.o-filedist-row{display:block;margin:0 0 10px;padding:0 14px 12px;background:var(--panel);border:1px solid var(--border);border-top:0;border-radius:0 0 14px 14px}
+  .o-tbl tr.o-filedist-row>td{display:block;padding:0;border:0}
+  .o-tbl tr.o-filedist-row .o-filedist{border:0;border-top:1px dashed var(--border);border-radius:0;padding:8px 0 0;background:transparent}
+  .o-filechip{width:100%}
+  .o-filechip__name{max-width:none;flex:1}
+}
