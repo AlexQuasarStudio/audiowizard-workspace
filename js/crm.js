@@ -2373,7 +2373,8 @@ const CRM = (() => {
           if (!box) return;
           const files = audioFiles();
           const head = `<div class="row row--between" style="gap:8px"><b style="font-size:13px">${icon('chart','ico-sm')} Объём по файлам</b>
-            ${form.executors.length ? `<span class="row" style="gap:4px"><button class="btn btn--ghost btn--sm" type="button" data-vol-all="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-all="prop">Пропорц.</button></span>` : ''}</div>`;
+            <span class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end"><button class="btn btn--ghost btn--sm" type="button" data-vol-demo>${icon('sparkle','ico-sm')} Демо раздачи</button>
+            ${form.executors.length ? `<button class="btn btn--ghost btn--sm" type="button" data-vol-all="equal">Поровну</button><button class="btn btn--ghost btn--sm" type="button" data-vol-all="prop">Пропорц.</button>` : ''}</span></div>`;
           if (!files.length){
             box.innerHTML = `<div class="card card-pad" style="background:var(--bg-2)">${head}
               <div class="small faint" style="margin:6px 0 2px">Объём можно вписать вручную — загружать файл не обязательно.</div>
@@ -2446,6 +2447,22 @@ const CRM = (() => {
         const volBox = g('#of-vol-split');
         if (volBox){
           volBox.addEventListener('click', e=>{
+            if (e.target.closest('[data-vol-demo]')){
+              const ex = form.executors || [];
+              if (!ex.length){ toast('Сначала выберите исполнителей — затем демо раздачи','warn'); return; }
+              const cur = audioFiles();
+              const totalMin = cur.reduce((a,f)=>a+fileMinutes(f),0) || 89;
+              const per = Math.round(totalMin / ex.length * 10) / 10;
+              form.files = ex.map((en, i) => ({
+                name: i === 0 ? 'episode17_raw.m4a' : `episode17_part${i+1}.m4a`,
+                size: 92000000, type:'audio/x-m4a', duration: Math.round(per * 60),
+                volumes: { [en.uid]: per }
+              }));
+              form.audio = form.files.reduce((a,f)=>a+(f.duration||0),0);
+              refreshFiles();
+              toast(`Демо раздачи: объём разделён на ${ex.length} файл(ов) и роздан исполнителям`, 'ok');
+              return;
+            }
             const all = e.target.closest('[data-vol-all]');
             if (all){
               audioFiles().forEach(f=>distributeVol(form.files.indexOf(f), all.dataset.volAll));
@@ -3010,7 +3027,7 @@ const CRM = (() => {
     const filesBlock = (o.files||[]).length ? o.files.map((f,i)=>{
       const locked = o.forbid_download;
       const vols = Object.entries(f.volumes||{}).filter(([uid,v]) => +v > 0 && (staff || uid === u.id));
-      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Объём: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' мин'; }).join(' · ')}</div>` : '';
+      const volTxt = vols.length ? `<div class="small faint" style="padding:1px 0 6px 24px">Раздача по файлам: ${vols.map(([uid,v])=>{ const ex=(S.users||[]).find(x=>x.id===uid); return esc(ex?ex.full_name:uid)+' — '+(Math.round(+v*10)/10)+' мин'; }).join(' · ')}</div>` : '';
       return `<div class="file-row">${icon(f.duration?'mic':'file')}
         <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>
         ${f.duration?`<span class="audio-dur">${fmtDur(f.duration)}</span>`:''}

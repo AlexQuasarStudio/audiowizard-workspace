@@ -47,63 +47,120 @@ const AI = (() => {
       <div class="page-actions"><button class="btn btn--ghost btn--sm" id="ai-mt-demo">${icon('sparkle','ico-sm')} Мультитул · демо</button><span class="badge c-accent">${icon('sparkle','ico-sm')} ИИ-движок</span></div></div>
       <div class="tabs" style="margin-bottom:16px">${tabs.map(([r,t,ic])=>`<button class="tab ${active===r?'on':''}" data-ai-tab="${r}">${icon(ic,'ico-sm')} ${t}</button>`).join('')}</div>`;
   }
-  function openMultiToolDemo(){
-    const canned = q => {
-      const s = String(q||'').toLowerCase();
-      if (/код|js|функц|скрипт|code|html|css/.test(s)) return 'Демо-код: функция форматирует длительность аудио.\n\nfunction fmtDur(sec){\n  const m = Math.floor(sec / 60);\n  return m + \' мин \' + String(sec % 60).padStart(2, \'0\') + \' с\';\n}';
-      if (/дизайн|макет|ui|ux|цвет|палитр|шрифт/.test(s)) return 'Демо-дизайн: сдержанная корпоративная палитра — акцент #8f78b0, фон #17141f, панели #221d2e; типографика system-ui, радиусы 12–16 px, мягкие тени и плавные переходы 180–220 мс.';
-      if (/стенограмм|аудио|расшифр/.test(s)) return 'Демо-стенограмма готова: откройте раздел «ИИ-стенограммы» — там уже загружен демо-подкаст с караоке-синхроном и спикерами.';
-      if (/перевод|translate|язык/.test(s)) return 'Демо-перевод: вставьте текст в «ИИ-переводы», выберите язык — структура абзацев и списков сохранится.';
-      if (/текст|копирайт|статья|заголов/.test(s)) return 'Демо-текст: «Audiowizard Workspace объединяет заказы, команду и ИИ-инструменты в одном спокойном рабочем пространстве».';
-      return 'Мультитул (демо) умеет стенограммы, копирайтинг, переводы, код и дизайн. Напишите задачу или выберите подсказку ниже.';
+  function multiToolDemoView(root){
+    initState();
+    const TOOLS = {
+      chat: { title:'Чат-помощник', sub:'Единый диалог с Мультитулом · демо', icon:'sparkle',
+        chips:['Сгенерировать код','Сделать дизайн-макет','Улучшить текст','Сделать стенограмму','Перевести текст'],
+        intro:'Привет! Я Мультитул. Здесь можно попробовать чат, код, дизайн, тексты, стенограммы и переводы — выберите инструмент слева или напишите задачу.' },
+      code: { title:'Кодинг', sub:'Демо-генерация кода и рефакторинг', icon:'terminal',
+        chips:['Функция форматирования длительности','HTML-карточка заказа','Рефакторинг JS'],
+        intro:'Кодинг-демо: опишите задачу или выберите пример — покажу готовый фрагмент с пояснением.' },
+      design: { title:'Дизайн', sub:'Демо-макеты, палитры и UI-подсказки', icon:'palette',
+        chips:['Палитра для дашборда','Макет карточки заказа','Типографика интерфейса'],
+        intro:'Дизайн-демо: соберу палитру, типографику и мини-макет по описанию.' },
+      text: { title:'Тексты', sub:'Демо-копирайтинг и редактура', icon:'edit',
+        chips:['Текст для лендинга','Заголовки для рассылки','Сократить описание'],
+        intro:'Текстовое демо: напишите задачу — предложу варианты текста и заголовков.' },
+      transcribe: { title:'Стенограммы', sub:'Демо-расшифровка с таймкодами', icon:'mic',
+        chips:['Показать фрагмент стенограммы','Спикеры и таймкоды'],
+        intro:'Демо-стенограмма: вот как выглядит расшифровка с таймкодами и спикерами.' },
+      translate: { title:'Переводы', sub:'Демо-перевод с сохранением структуры', icon:'globe',
+        chips:['Перевести письмо','Перевести описание услуги'],
+        intro:'Демо-перевод: напишите фразу или выберите пример.' }
     };
-    openWinModal({ narrow:true, title:'Мультитул — демо', icon:'sparkle',
-      body:`<div class="stack" style="gap:10px">
-        <p class="small muted" style="margin:0">Полноценное демо без новых разделов меню: три ИИ-инструмента, код и дизайн в одном помощнике.</p>
-        <div class="row wrap" style="gap:6px">
-          <button class="btn btn--ghost btn--sm" data-mt-q="Сгенерировать код">Код</button>
-          <button class="btn btn--ghost btn--sm" data-mt-q="Сделать дизайн-макет">Дизайн</button>
-          <button class="btn btn--ghost btn--sm" data-mt-q="Улучшить текст">Текст</button>
-          <button class="btn btn--ghost btn--sm" data-mt-q="Сделать стенограмму">Стенограмма</button>
-          <button class="btn btn--ghost btn--sm" data-mt-q="Перевести текст">Перевод</button>
-        </div>
-        <div id="mt-log" class="stack" style="gap:6px;max-height:220px;overflow:auto"></div>
-        <div class="row" style="gap:6px">
-          <input class="input" id="mt-inp" placeholder="Опишите задачу…" style="flex:1">
-          <button class="btn btn--primary btn--sm" id="mt-send">Отправить</button>
-        </div>
-        <div class="row wrap" style="gap:6px;border-top:1px solid var(--border);padding-top:8px">
-          <button class="btn btn--ghost btn--sm" data-mt-go="ai-transcribe">${icon('mic','ico-sm')} Стенограммы</button>
-          <button class="btn btn--ghost btn--sm" data-mt-go="ai-texts">${icon('edit','ico-sm')} Копирайтинг</button>
-          <button class="btn btn--ghost btn--sm" data-mt-go="ai-translate">${icon('globe','ico-sm')} Переводы</button>
-        </div>
-      </div>`,
-      footer:'<button class="btn btn--ghost" data-x>Закрыть</button>',
-      onMount:(m, close)=>{
-        const log = m.querySelector('#mt-log');
-        const add = (who, text) => {
-          const row = document.createElement('div');
-          row.style.cssText = 'padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:' + (who === 'user' ? 'var(--accent-soft)' : 'var(--panel-2)');
-          const b = document.createElement('b'); b.className = 'small'; b.textContent = who === 'user' ? 'Вы' : 'Мультитул';
-          const pre = document.createElement('div'); pre.className = 'small'; pre.style.cssText = 'white-space:pre-wrap;margin-top:3px'; pre.textContent = text;
-          row.append(b, pre); log.appendChild(row); log.scrollTop = log.scrollHeight;
-        };
-        add('bot', 'Привет! Это демо Мультитула. Выберите функцию или напишите задачу.');
-        const ask = q => {
-          const v = String(q||'').trim(); if (!v) return;
-          add('user', v); setTimeout(()=>add('bot', canned(v)), 180);
-        };
-        m.querySelectorAll('[data-mt-q]').forEach(b=>b.onclick = ()=>ask(b.dataset.mtQ));
-        m.querySelector('#mt-send').onclick = ()=>{ const inp = m.querySelector('#mt-inp'); ask(inp.value); inp.value = ''; };
-        m.querySelector('#mt-inp').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); m.querySelector('#mt-send').click(); } };
-        m.querySelectorAll('[data-mt-go]').forEach(b=>b.onclick = ()=>{ const r = b.dataset.mtGo; close(); APP.go(r); });
-        m.querySelector('[data-x]').onclick = close;
-      }
-    });
+    const toolKeys = Object.keys(TOOLS);
+    root.classList.add('view--mt');
+    root.innerHTML = `<div class="page-head"><div><h2>Мультитул</h2><div class="sub">Полноценное демо интерфейса помощника: чат, код, дизайн, тексты, стенограммы и переводы</div></div>
+      <div class="page-actions"><button class="btn btn--ghost btn--sm" id="mt-back">${icon('chev-l','ico-sm')} Назад к ИИ-разделам</button><span class="badge c-accent">${icon('sparkle','ico-sm')} demo</span></div></div>
+      <div class="mt-demo">
+        <aside class="mt-side">
+          <div class="mt-side__brand">${icon('sparkle','ico-sm')} <b>MultiTool</b><span class="badge c-accent">демо</span></div>
+          <button class="btn btn--primary btn--sm mt-side__new" data-mt-tool="chat">${icon('edit','ico-sm')} Новый диалог</button>
+          <div class="mt-side__label">Инструменты</div>
+          <div class="mt-tools">${toolKeys.map(k=>`<button class="mt-tool${k==='chat'?' on':''}" data-mt-tool="${k}">${icon(TOOLS[k].icon,'ico-sm')} ${TOOLS[k].title}</button>`).join('')}</div>
+          <div class="mt-side__label">Разделы приложения</div>
+          <div class="mt-links">
+            <button class="mt-link" data-mt-go="ai-transcribe">${icon('mic','ico-sm')} ИИ-стенограммы</button>
+            <button class="mt-link" data-mt-go="ai-texts">${icon('edit','ico-sm')} ИИ-копирайтинг</button>
+            <button class="mt-link" data-mt-go="ai-translate">${icon('globe','ico-sm')} ИИ-переводы</button>
+            <button class="mt-link" data-mt-go="chats">${icon('chats','ico-sm')} Чаты</button>
+          </div>
+          <div class="mt-side__foot">Демо работает офлайн и не отправляет данные</div>
+        </aside>
+        <section class="mt-main">
+          <div class="mt-main__head"><div><b id="mt-title">${TOOLS.chat.title}</b><div class="small faint" id="mt-sub">${TOOLS.chat.sub}</div></div><span class="badge c-green">онлайн · демо</span></div>
+          <div class="mt-feed" id="mt-feed"></div>
+          <div class="mt-compose">
+            <div class="mt-chips" id="mt-chips"></div>
+            <div class="row mt-compose__row">
+              <textarea class="input" id="mt-prompt" rows="1" placeholder="Опишите задачу для Мультитула…"></textarea>
+              <button class="btn btn--primary" id="mt-run">${icon('send','ico-sm')} Отправить</button>
+            </div>
+          </div>
+        </section>
+      </div>`;
+    const q = s => root.querySelector(s);
+    const feed = q('#mt-feed'), chipsEl = q('#mt-chips'), promptEl = q('#mt-prompt');
+    let cur = 'chat';
+    const addMsg = (who, content) => {
+      const row = document.createElement('div');
+      row.className = 'mt-msg mt-msg--' + who;
+      const av = document.createElement('span');
+      av.className = 'mt-msg__av';
+      av.innerHTML = who === 'user' ? icon('user','ico-sm') : icon('sparkle','ico-sm');
+      const bubble = document.createElement('div');
+      bubble.className = 'mt-msg__bubble';
+      if (typeof content === 'string') bubble.textContent = content; else bubble.appendChild(content);
+      row.append(av, bubble);
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
+    };
+    const codeEl = text => { const p = document.createElement('pre'); p.className = 'mt-code'; p.textContent = text; return p; };
+    const designEl = () => {
+      const wrap = document.createElement('div'); wrap.className = 'mt-design';
+      const pal = [['#17141f','фон'],['#221d2e','панель'],['#8f78b0','акцент'],['#4cc9f0','инфо'],['#30a46c','успех']];
+      wrap.innerHTML = `<div class="mt-pal">${pal.map(([c,n])=>`<span style="background:${c}" title="${n}"></span>`).join('')}</div>
+        <div class="mt-mock"><div class="mt-mock__bar"></div><div class="mt-mock__row"><i></i><i></i><i></i></div><div class="mt-mock__cards"><b></b><b></b><b></b></div></div>
+        <div class="small faint" style="margin-top:6px">Палитра: тёмный фон #17141f, панели #221d2e, акцент #8f78b0. Типографика system-ui, радиусы 12–16 px.</div>`;
+      return wrap;
+    };
+    const responseFor = key => {
+      if (key === 'code') return codeEl('// Демо-фрагмент Мультитула\nfunction fmtDur(sec){\n  const m = Math.floor(sec / 60);\n  const s = Math.round(sec % 60);\n  return m + " мин " + String(s).padStart(2, "0") + " с";\n}\n\nconsole.log(fmtDur(5340)); // 89 мин 00 с');
+      if (key === 'design') return designEl();
+      if (key === 'text') return 'Вариант текста:\n\n«Audiowizard Workspace объединяет заказы, команду и ИИ-инструменты в одном спокойном рабочем пространстве. Меньше переключений — больше фокуса на результате.»\n\nЗаголовки: «Вся работа в одном окне», «Спокойный ритм для сильной команды».';
+      if (key === 'transcribe') return '[00:00] Спикер 1: Коллеги, добро пожаловать в новый рабочий инструмент.\n[00:07] Спикер 2: Таблица заказов получилась очень наглядной.\n[00:13] Спикер 1: Напоминаю, дедлайны ставим с запасом — клиент должен успеть проверить.';
+      if (key === 'translate') return 'EN: The order has been accepted. The first half of the recording has good quality.\nRU: Заказ принят. Качество записи в первой половине хорошее.';
+      return 'Мультитул (демо): понимаю задачи по коду, дизайну, текстам, стенограммам и переводам. Выберите инструмент слева или нажмите подсказку.';
+    };
+    const selectTool = key => {
+      cur = key;
+      root.querySelectorAll('[data-mt-tool]').forEach(b => b.classList.toggle('on', b.dataset.mtTool === key && b.classList.contains('mt-tool')));
+      q('#mt-title').textContent = TOOLS[key].title;
+      q('#mt-sub').textContent = TOOLS[key].sub;
+      promptEl.placeholder = key === 'code' ? 'Опишите, что нужно запрограммировать…' : key === 'design' ? 'Опишите макет или стиль…' : 'Опишите задачу для Мультитула…';
+      chipsEl.innerHTML = TOOLS[key].chips.map(c => `<button class="mt-chip" data-mt-chip="${esc(c)}">${esc(c)}</button>`).join('');
+      chipsEl.querySelectorAll('[data-mt-chip]').forEach(b => b.onclick = () => { promptEl.value = b.dataset.mtChip; send(); });
+      feed.innerHTML = '';
+      addMsg('bot', TOOLS[key].intro);
+      if (key !== 'chat') addMsg('bot', responseFor(key));
+    };
+    const send = () => {
+      const v = promptEl.value.trim(); if (!v) return;
+      addMsg('user', v);
+      promptEl.value = '';
+      setTimeout(() => { addMsg('bot', responseFor(cur)); }, 180);
+    };
+    root.querySelectorAll('[data-mt-tool]').forEach(b => b.onclick = () => selectTool(b.dataset.mtTool));
+    q('#mt-run').onclick = send;
+    promptEl.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } };
+    root.querySelectorAll('[data-mt-go]').forEach(b => b.onclick = () => APP.go(b.dataset.mtGo));
+    q('#mt-back').onclick = () => APP.go('ai-transcribe');
+    selectTool('chat');
   }
   function bindTabs(root){
     $$('[data-ai-tab]', root).forEach(b=>b.onclick = ()=>APP.go(b.dataset.aiTab));
-    const mt = $('#ai-mt-demo', root); if (mt) mt.onclick = openMultiToolDemo;
+    const mt = $('#ai-mt-demo', root); if (mt) mt.onclick = ()=>APP.go('multitool');
   }
   function attachToOrder(kind, filename, text){
     const orders = ordersFor(me()).filter(o=>o.status!=='archived');
@@ -913,6 +970,6 @@ const HOOKS = [
     if (T._typeIv){ clearInterval(T._typeIv); T._typeIv = null; }
   }
 
-  return { transcribeView, textsView, translateView, stopPlayback,
+  return { transcribeView, textsView, translateView, multiToolDemoView, stopPlayback,
     __dbg: () => ({ processed:T.processed, flat:(T._flat||[]).length, cur:T.audio?T.audio.currentTime:-1, aw:T.activeWord, handlers:!!T._handlers, scale:T.scale, audioOk:!!(T.audio&&(T.audio.duration>0||T.audio.readyState>0)) }) };
 })();

@@ -142,14 +142,14 @@ const APP = (() => {
     if (route.name) scrollMem[route.name] = window.scrollY;
     if (typeof AI !== 'undefined' && AI.stopPlayback) AI.stopPlayback();
     if (user()){
-      const allowed = navFor(user()).some(s=>s.items.some(i=>i.route===name)) || name.startsWith('err');
+      const allowed = navFor(user()).some(s=>s.items.some(i=>i.route===name)) || name.startsWith('err') || !!(EXTRA_ROUTES[name] && EXTRA_ROUTES[name].includes(user().role));
       if (!allowed){ toast('Раздел недоступен для вашей роли','warn'); name = 'dash'; }
     }
     /* прод: раздел скрыт админом → дашборд */
     if (isProd() && (S.settings.hiddenRoutes||[]).includes(name) && name !== 'dash'){ toast('Раздел скрыт администратором в продакшене','warn'); name = 'dash'; }
     /* Предыдущий маршрут — для отката при двойном клике по меню */
     if (route.name && route.name !== name) window.__prevRoute = { name: route.name, param: route.param };
-    route = { name, param };
+    route = { name, param, msg: null };
     location.hash = '#/' + name + (param ? '/'+param : '');
     render();
     const dr = $('#app .side'); if (dr && dr.classList.contains('open')){ dr.classList.remove('open'); const sc = $('.side-scrim'); if (sc){ sc.classList.add('closing'); setTimeout(()=>sc.remove(), 320); } }
@@ -4803,23 +4803,40 @@ ex.innerHTML = avatarHTML(user(), '');
       if (b.querySelector('.msg__foot')) return;
       const nodes = [...txt.childNodes].filter(n => n !== meta && (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('msg__meta'))));
       if (!nodes.length) return;
-      const range = document.createRange();
-      try { range.setStartBefore(nodes[0]); range.setEndAfter(nodes[nodes.length - 1]); } catch(e){ return; }
-      const rects = [...range.getClientRects()].filter(r => r.width > 1);
-      if (!rects.length) return;
-      const tops = [...new Set(rects.map(r => Math.round(r.top)))];
-      if (tops.length > 1) return;
-      const textW = Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left));
-      const mr = meta.getBoundingClientRect();
-      if (!mr.width) return;
-      if (Math.abs(mr.top - rects[0].top) < 12) return;
+      const measure = () => {
+        const range = document.createRange();
+        try { range.setStartBefore(nodes[0]); range.setEndAfter(nodes[nodes.length - 1]); } catch(e){ return null; }
+        const rects = [...range.getClientRects()].filter(r => r.width > 1);
+        if (!rects.length) return null;
+        const mr = meta.getBoundingClientRect();
+        if (!mr.width) return null;
+        const tops = [...new Set(rects.map(r => Math.round(r.top)))].sort((a,b)=>a-b);
+        const lastTop = tops[tops.length - 1];
+        const lastRects = rects.filter(r => Math.round(r.top) === lastTop);
+        const topY = Math.min(...lastRects.map(r => r.top));
+        const botY = Math.max(...lastRects.map(r => r.bottom));
+        const onLast = mr.bottom > topY + 2 && mr.top < botY - 2;
+        const lastW = Math.max(...lastRects.map(r => r.right)) - Math.min(...lastRects.map(r => r.left));
+        return { mr, onLast, lastW };
+      };
+      let info = measure(); if (!info) return;
       const cs = getComputedStyle(b), ms = getComputedStyle(meta);
       const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
       const extra = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
       const gap = parseFloat(ms.marginLeft) || 8;
-      const contentNeeded = Math.ceil(textW + gap + mr.width) + 9;
       const maxContent = maxBubbleWidth(b) - pad - extra;
-      if (contentNeeded <= maxContent) expandBubbleMin(b, cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded);
+      /* Мета должна стоять на последней строке текста (и для многострочных
+         тоже): расширяем пузырь по ширине последней строки, пока она не
+         вместит время; если максимум исчерпан — мета уходит вправо вниз. */
+      for (let pass = 0; pass < 5 && info && !info.onLast; pass++){
+        const contentNeeded = Math.ceil(info.lastW + gap + info.mr.width) + 9;
+        if (contentNeeded > maxContent) break;
+        const target = cs.boxSizing === 'border-box' ? contentNeeded + pad + extra : contentNeeded;
+        const cur = b.getBoundingClientRect().width;
+        if (Math.ceil(target) <= cur + .5) break;
+        expandBubbleMin(b, target);
+        info = measure();
+      }
     });
   }
   let chatScrollGuardRaf = 0;
@@ -13104,12 +13121,13 @@ function initPWA(){
     dash: r => dashView(r), orders: r => CRM.ordersView(r), clients: r => CRM.peopleView(r, 'client'),
     executors: r => CRM.peopleView(r, 'executor'), projects: r => CRM.projectsView(r), chats: r => chatsView(r),
     tickets: r => ticketsView(r), ideas: r => ideasView(r), kanban: r => CRM.kanbanView(r), tools: r => CRM.toolsView(r),
-    'ai-transcribe': r => AI.transcribeView(r), 'ai-texts': r => AI.textsView(r), 'ai-translate': r => AI.translateView(r),
+'ai-transcribe': r => AI.transcribeView(r), 'ai-texts': r => AI.textsView(r), 'ai-translate': r => AI.translateView(r),
+    'multitool': r => AI.multiToolDemoView(r),
     niches: r => nichesView(r), audit: r => auditView(r), settings: r => settingsView(r, route.param), docs: r => docsView(r)
   };
   window.NAV_VIEWS = NAV_VIEWS; /* доступно для windows.js */
   /* Маршруты вне меню (футер/служебные), доступные ролям напрямую. */
-  const EXTRA_ROUTES = { docs: ['admin','top_manager','manager','executor','client'] };
+  const EXTRA_ROUTES = { docs: ['admin','top_manager','manager','executor','client'], multitool: ['admin','top_manager','manager','executor','client'] };
 
   /* Доступ по роли: маршрут должен быть разрешён в NAV (или в EXTRA_ROUTES).
      Раньше «Ниши и специализации» и «Журнал аудита» были скрыты из меню,
@@ -13410,7 +13428,7 @@ function initPWA(){
     openDeepLink(route);
     window.addEventListener('hashchange', ()=>{
       const h2 = parseHash();
-      if (h2 && (h2.name!==route.name || h2.param!==route.param || h2.msg!==route.msg)){ route = h2; render(); }
+      if (h2 && (h2.name!==route.name || h2.param!==route.param || (h2.msg||null)!==(route.msg||null))){ route = h2; render(); }
       openDeepLink(h2);
     });
     /* Пересоздание дудл-фонов при смене темы/акцента приложения */
