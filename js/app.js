@@ -10146,6 +10146,7 @@ const cm = root.querySelector('.chat-main');
       : ALL_DOC_ROLES.filter(r => d.roles.includes(r.id)).map(r => r.label).join(', ');
     const renderSec = (animate = true)=>{
       const el = root.querySelector('#set-body');
+      if (el.__calcClick){ el.removeEventListener('click', el.__calcClick); el.__calcClick = null; }
       if (section==='profile') el.innerHTML = profileHTML(u);
       if (section==='look') el.innerHTML = lookHTML(u);
       if (section==='notify') el.innerHTML = notifyHTML(u);
@@ -11294,7 +11295,7 @@ const cm = root.querySelector('.chat-main');
         inp.addEventListener('change', applyAll);
         inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); applyAll(); } });
       });
-      const save = async ()=>{
+      const saveCalc = async ()=>{
         const isAdmin = user().role === 'admin';
         let calcComment = '';
         const beforeServices = isAdmin ? null : JSON.parse(JSON.stringify(S.calcServices || {}));
@@ -11392,6 +11393,11 @@ const cm = root.querySelector('.chat-main');
         logAudit('Услуги калькулятора обновлены', 'Настройки');
         saveState();
         toast('Услуги и настройки срочности сохранены', 'ok');
+      };
+      const save = async ()=>{
+        if (el.__calcSaving) return;
+        el.__calcSaving = true;
+        try { await saveCalc(); } finally { el.__calcSaving = false; }
       };
       /* Удаление строки: сначала плавно гасим, потом убираем из DOM. */
       const calcRowOut = (tr, after) => {
@@ -11495,7 +11501,7 @@ const cm = root.querySelector('.chat-main');
         const inp = tr.querySelector('[data-ef="name"]');
         if (inp) setTimeout(()=>inp.focus(), 30);
       };
-      el.addEventListener('click', e=>{
+      const onCalcClick = e=>{
         const esub = e.target.closest('[data-esub-add]');
         if (esub){ addExtraSubRow(esub.dataset.esubAdd); return; }
         const exDel = e.target.closest('[data-extra-del]');
@@ -11565,7 +11571,9 @@ const cm = root.querySelector('.chat-main');
           return;
         }
         if (e.target.closest('#calc-save')) save();
-      });
+      };
+      el.__calcClick = onCalcClick;
+      el.addEventListener('click', onCalcClick);
     }
     function bindProduct(el){
       /* Beta/прод разделов: три состояния — скрыт (пусто) → Beta (галочка)
