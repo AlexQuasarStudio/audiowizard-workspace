@@ -564,7 +564,9 @@ const Windows = (() => {
 
     const head = document.createElement('div');
     head.className = 'aw-win__head';
-    head.innerHTML = '<span class="aw-win__title aw-win__title--sw" role="button" title="Сменить раздел">' + icon(iconName,'ico-sm') + ' <b>' + esc(title) + '</b>' + icon('chev-d','ico-sm') + '</span><span class="spacer"></span>' +
+    const winTitleHTML = (ic, text) => icon(ic,'ico-sm') + ' <b>' + esc(text) + '</b>' + (isMobileWin() ? '' : icon('chev-d','ico-sm'));
+    const swTitle = !isMobileWin();
+    head.innerHTML = `<span class="aw-win__title${swTitle ? ' aw-win__title--sw' : ''}"${swTitle ? ' role="button" title="Сменить раздел"' : ''}>` + winTitleHTML(iconName, title) + '</span><span class="spacer"></span>' +
       '<button class="iconbtn aw-win__min" title="Свернуть окно раздела"><span class="win-min-ico win-min-ico--dash">&minus;</span><span class="win-min-ico win-min-ico--down">' + icon('chev-d','ico-sm') + '</span><span class="win-min-ico win-min-ico--up">' + icon('chev-u','ico-sm') + '</span></button>' +
       '<button class="iconbtn aw-win__max" title="Развернуть окно раздела"><span class="win-max-ico win-max-ico--expand">' + icon('expand','ico-sm') + '</span><span class="win-max-ico win-max-ico--shrink">' + icon('shrink','ico-sm') + '</span></button>' +
       '<button class="iconbtn aw-win__close" title="Закрыть окно раздела — приложение останется">' + icon('x','ico-sm') + '</button>';
@@ -868,7 +870,7 @@ const Windows = (() => {
       if (tEl){
         tEl.classList.remove('aw-win__title--swap'); void tEl.offsetWidth;
         tEl.classList.add('aw-win__title--swap');
-        setTimeout(()=>{ tEl.classList.remove('aw-win__title--swap'); if (tEl.isConnected) tEl.innerHTML = icon(i2,'ico-sm') + ' <b>' + esc(t2) + '</b>' + icon('chev-d','ico-sm'); }, 150);
+        setTimeout(()=>{ tEl.classList.remove('aw-win__title--swap'); if (tEl.isConnected) tEl.innerHTML = winTitleHTML(i2, t2); }, 150);
       }
       /* Плавная смена содержимого: старое гаснет, новое выезжает */
       body.classList.remove('aw-win__body--swap-in'); void body.offsetWidth;
