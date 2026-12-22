@@ -511,12 +511,13 @@ const AI = (() => {
         const alts = w.alts || [];
         const altShares = (()=>{
           if (!alts.length) return [];
-          const remain = Math.max(0, 100 - curConf);
           const weights = alts.map((_, i)=>Math.max(1, curConf - 7 - i*9));
           const totalW = weights.reduce((a, b)=>a + b, 0) || 1;
-          const shares = weights.map(weight => Math.floor(remain * weight / totalW));
-          let left = remain - shares.reduce((a, b)=>a + b, 0);
-          for (let i = 0; left > 0; i = (i + 1) % alts.length, left--) shares[i] += 1;
+          const raw = weights.map(weight => 100 * weight / totalW);
+          const shares = raw.map(value => Math.floor(value));
+          let left = 100 - shares.reduce((a, b)=>a + b, 0);
+          const order = raw.map((value, i)=>({ i, frac: value - Math.floor(value) })).sort((a, b)=>b.frac - a.frac);
+          for (let k = 0; left > 0; k = (k + 1) % order.length, left--) shares[order[k].i] += 1;
           return shares;
         })();
         const items = alts.map((alt, i)=>({
