@@ -507,9 +507,20 @@ const AI = (() => {
       if (wEl){
         const si = +wEl.dataset.si, wi = +wEl.dataset.wi;
         const w = buildWords(si).find(x=>x.wi===wi);
-        const curConf = Math.round((w.conf||0.6)*100);
-        const items = (w.alts||[]).map((alt, i)=>({
-          label:`${alt} · уверенность ${Math.max(38, curConf - 7 - i*9)}%`,
+        const curConf = Math.max(0, Math.min(100, Math.round((w.conf||0.6)*100)));
+        const alts = w.alts || [];
+        const altShares = (()=>{
+          if (!alts.length) return [];
+          const remain = Math.max(0, 100 - curConf);
+          const weights = alts.map((_, i)=>Math.max(1, curConf - 7 - i*9));
+          const totalW = weights.reduce((a, b)=>a + b, 0) || 1;
+          const shares = weights.map(weight => Math.floor(remain * weight / totalW));
+          let left = remain - shares.reduce((a, b)=>a + b, 0);
+          for (let i = 0; left > 0; i = (i + 1) % alts.length, left--) shares[i] += 1;
+          return shares;
+        })();
+        const items = alts.map((alt, i)=>({
+          label:`${alt} · уверенность ${altShares[i]}%`,
           icon:'edit',
           onClick:()=>{
             const m = w.t.match(/^(.*?)([.,!?;:…]*)$/);
